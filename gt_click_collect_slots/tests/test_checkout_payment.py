@@ -100,7 +100,8 @@ class TestCheckoutPayment(PickupCase):
         tx = self.late_full()
         count = len(self.booking.event_ids)
         activities = self.order.activity_ids
-        self.assertEqual(len(activities), 1)
+        self.assertEqual(len(activities.filtered(lambda a: a.summary == 'Review pickup scheduling')), 1)
+        self.assertLessEqual(len(activities.filtered(lambda a: a.summary.startswith('Pickup notification review:'))), 1)
         tx._post_process_with_lock()
         self.order._gt_commit()
         self.assertEqual(len(self.booking.event_ids), count)

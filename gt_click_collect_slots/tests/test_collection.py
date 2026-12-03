@@ -20,6 +20,7 @@ class TestCollection(PickupCase):
         cls.manager = cls.factory.user(login='collect_manager', sales=True, manager=True)
         for user in cls.employee | cls.manager:
             user.group_ids += cls.env.ref('stock.group_stock_user')
+            user.group_ids += cls.env.ref('base.group_allow_export')
         cls.env.company.email = 'store@example.invalid'
 
     def setUp(self):
