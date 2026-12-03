@@ -197,12 +197,24 @@ class Booking(models.Model):
         if not self.env.su:
             raise AccessError('System service required.')
         now = fields.Datetime.now()
-        credentials = self.env['gt.pickup.otp'].sudo().search([('state', 'in', ['active', 'locked']), ('expires_at', '<=', now)],
+        from .collection import verification_key
+        import hashlib
+        from odoo.exceptions import ValidationError
+        try:
+            key_version = hashlib.sha256(verification_key()).hexdigest()[:16]
+        except ValidationError:
+            key_version = False
+        due = [('expires_at', '<=', now)]
+        if key_version:
+            due = ['|', ('expires_at', '<=', now), ('key_version', '!=', key_version)]
+        credentials = self.env['gt.pickup.otp'].sudo().search([('state', 'in', ['active', 'locked'])] + due,
             order='expires_at,id', limit=min(max(batch_size, 1), 500))
         for credential in credentials:
             b = credential.booking_id.with_company(credential.company_id)
             b._op_lock()
             credential.invalidate_recordset()
+            if key_version and credential.key_version != key_version:
+                credential._revoke('Verification key rotated')
             if credential.state in ('active', 'locked') and credential.expires_at <= now:
                 credential._update({'state': 'expired'})
                 b._event('credential_expired', b.state, b.state, reason=f'Credential version {credential.version}')

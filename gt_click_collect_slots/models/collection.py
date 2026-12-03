@@ -108,6 +108,8 @@ class Credential(models.Model):
         for credential in self.filtered(lambda c: c.state in ('active', 'locked', 'expired')):
             credential._update({'state': 'invalidated', 'invalidated_at': fields.Datetime.now(),
                                 'invalidation_reason': reason})
+            # Partial unique index observes SQL, not deferred ORM writes.
+            credential.flush_recordset(['state'])
             credential.booking_id._event('credential_invalidated', '', '', reason=f'Credential version {credential.version}: {reason}')
             self.env['gt.pickup.notification']._obsolete(credential.booking_id, credential)
 
@@ -149,10 +151,16 @@ class Booking(models.Model):
                      now + timedelta(hours=self.location_id.otp_max_hours))
         if expiry <= now:
             raise ValidationError('The collection window has ended. Review and reschedule this booking before issuing a code.')
-        self._current_credential()._revoke('Replaced by a new credential')
+        previous = self._current_credential()
+        previous._revoke('Replaced by a new credential')
         version = self.credential_version + 1
         self._op_write({'credential_version': version})
-        code = f'{secrets.randbelow(1000000):06d}'
+        for _attempt in range(20):
+            code = f'{secrets.randbelow(1000000):06d}'
+            if not previous or not hmac.compare_digest(previous.digest, previous._digest_for(code, key)):
+                break
+        else:
+            raise ValidationError('A new collection code could not be generated. Contact the system administrator.')
         credential = self.env['gt.pickup.otp']._create_credential({
             'booking_id': self.id, 'company_id': self.company_id.id, 'version': version,
             'salt': secrets.token_hex(32), 'digest': 'pending',

@@ -1,4 +1,7 @@
 """T163: native Odoo HttpCase with a real Chromium backend workflow."""
+import os
+import secrets
+from unittest.mock import patch
 from odoo.tests import HttpCase, tagged
 from .common import PickupFixtures
 from .preparation_common import preparation_fixture
@@ -7,6 +10,9 @@ from .preparation_common import preparation_fixture
 @tagged('post_install', '-at_install')
 class TestPreparationUI(HttpCase):
     def test_t163_backend_preparation(self):
+        key = patch.dict(os.environ, {'GT_PICKUP_OTP_SECRET': secrets.token_hex(32)})
+        key.start()
+        self.addCleanup(key.stop)
         b, line, slots = preparation_fixture(self.env)
         user = PickupFixtures(self.env).user(login='gt_preparation_browser', sales=True)
         user.group_ids += self.env.ref('stock.group_stock_user')
@@ -36,7 +42,7 @@ class TestPreparationUI(HttpCase):
             }
             await click('action_mark_ready');
             await wait('.o_statusbar_status button[data-value="ready"].o_arrow_button_current');
-            if (document.querySelector('button[name="action_collect"]')) throw new Error('Insecure collection action exposed');
+            if (!document.querySelector('button[name="action_collect"]')) throw new Error('Secure collection action missing');
             console.log('test successful');
         })().catch(error => console.error(error));
         """

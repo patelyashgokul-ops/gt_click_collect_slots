@@ -197,6 +197,78 @@ class TestCollection(PickupCase):
         with self.assertRaises(AccessError): self.b.with_user(stranger)._collect(self.code)
         with self.assertRaises(AccessError): self.b.with_user(stranger).action_collect()
 
+    def test_t196_cross_company(self):
+        self.ready()
+        company = self.factory.company('Other collection company')
+        self.employee.company_ids += company
+        with self.assertRaises(AccessError):
+            self.b.with_context(allowed_company_ids=company.ids)._collect(self.code)
+
+    def test_t207_tracking_change(self):
+        c = self.ready()
+        self.line.product_id.tracking = 'lot'
+        self.assertEqual(c.state, 'invalidated')
+        self.assertTrue(self.b._collect(self.code))
+
+    def split_final(self):
+        move = self.line.move_ids
+        move._do_unreserve()
+        move.product_uom_qty = 2
+        original = move.picking_id
+        second = self.env['stock.picking'].create({'picking_type_id': original.picking_type_id.id,
+            'location_id': original.location_id.id, 'location_dest_id': original.location_dest_id.id,
+            'partner_id': original.partner_id.id})
+        new_move = move.copy({'picking_id': second.id, 'product_uom_qty': 3,
+            'move_line_ids': [(5, 0, 0)], 'state': 'draft'})
+        new_move._action_confirm(merge=False)
+        (move | new_move)._action_assign()
+        return original, second
+
+    def test_t218_multiple_final_pickings(self):
+        first, second = self.split_final()
+        self.ready()
+        self.assertFalse(self.b._collect(self.code))
+        self.assertEqual((first | second).mapped('state'), ['done', 'done'])
+        self.assertEqual(self.line.qty_delivered, 5)
+        self.assertEqual(len(self.b.completed_picking_ids), 2)
+
+    def test_t219_later_picking_failure(self):
+        first, second = self.split_final()
+        c = self.ready()
+        cls = type(first)
+        original = cls.button_validate
+        completed_inside = []
+        def validate(picking):
+            if picking.id == second.id:
+                raise UserError('Isolated native later-operation failure')
+            result = original(picking)
+            completed_inside.append(picking.state == 'done')
+            return result
+        with patch.object(cls, 'button_validate', validate):
+            self.assertTrue(self.b._collect(self.code))
+        self.assertEqual(completed_inside, [True])
+        self.assertEqual((first | second).mapped('state'), ['assigned', 'assigned'])
+        self.assertEqual(c.state, 'active')
+        self.assertEqual(self.line.qty_delivered, 0)
+        self.assertFalse(self.events('collected'))
+
+    def test_t217_partial_rejected(self):
+        self.ready()
+        self.line.move_ids.move_line_ids.quantity = 2
+        self.assertTrue(self.b._collect(self.code))
+        self.assertNotEqual(self.line.move_ids.state, 'done')
+
+    def test_t242_reminder_reschedule(self):
+        start = self.b.start_datetime
+        with at_time(start-timedelta(minutes=60)):
+            self.env['gt.pickup.booking'].sudo()._cron_collection()
+        old_event = self.events('reminder')
+        self.b.with_user(self.manager)._reschedule(self.slots[1], 'Customer request')
+        self.assertEqual(old_event.state, 'invalidated')
+        with at_time(self.b.start_datetime-timedelta(minutes=60)):
+            self.env['gt.pickup.booking'].sudo()._cron_collection()
+        self.assertEqual(len(self.events('reminder')), 2)
+
     def test_t208_blocking_exception(self):
         self.ready()
         self.b.with_user(self.manager)._flag_exception('Scheduling review')

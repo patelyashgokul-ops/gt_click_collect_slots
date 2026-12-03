@@ -191,8 +191,11 @@ class Picking(models.Model):
 
     def _gt_guard_final(self):
         self.move_ids._gt_guard_final()
-        self.sudo().filtered(lambda p: p.location_dest_id.usage == 'customer'
-            and p.location_id.usage != 'customer').sale_id._gt_handover_guard()
+        final = self.sudo().filtered(lambda p: p.location_dest_id.usage == 'customer'
+            and p.location_id.usage != 'customer')
+        final.sale_id._gt_handover_guard()
+        if final and any(o._gt_managed_lifecycle() for o in final.sale_id) and not authorized(final, 'pickings'):
+            raise ValidationError('The exact final transfers require secure collection authorization.')
 
     def button_validate(self):
         self.filtered(lambda p: p.state != 'done')._gt_guard_final()
