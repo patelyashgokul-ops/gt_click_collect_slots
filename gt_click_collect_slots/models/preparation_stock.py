@@ -74,6 +74,15 @@ class Move(models.Model):
         linked = moves | self.browse(moves._rollup_move_dests())
         return (linked.sale_line_id.order_id | moves.picking_id.sale_id | moves.reference_ids.sale_ids).sudo()
 
+    def _gt_orders_at_source(self):
+        if not self:
+            return self.env['sale.order']
+        reservations = self.env['stock.move.line'].sudo().search([
+            ('product_id', 'in', self.product_id.ids), ('location_id', 'in', self.location_id.ids),
+            ('state', 'in', ['assigned', 'partially_available']),
+            ('move_id.sale_line_id.order_id.gt_pickup_managed', '=', True)])
+        return reservations.move_id.sale_line_id.order_id
+
     def _gt_guard_final(self):
         self.sudo().filtered(lambda m: m.location_dest_id.usage == 'customer'
             and m.location_id.usage != 'customer')._gt_orders()._gt_handover_guard()
@@ -112,6 +121,7 @@ class Move(models.Model):
 
     def _action_done(self, cancel_backorder=False):
         self.filtered(lambda m: m.state not in ('done', 'cancel'))._gt_guard_final()
+        (self._gt_orders() | self._gt_orders_at_source())._gt_before_stock_change('Stock movement affects reserved pickup products; recheck preparation.')
         return super()._action_done(cancel_backorder=cancel_backorder)
 
 
@@ -175,3 +185,15 @@ class Picking(models.Model):
         records = super().create(vals_list)
         records.filtered(lambda p: p.state == 'done')._gt_guard_final()
         return records
+
+
+class Quant(models.Model):
+    _inherit = 'stock.quant'
+
+    def _apply_inventory(self, date=None):
+        reservations = self.env['stock.move.line'].sudo().search([
+            ('product_id', 'in', self.product_id.ids), ('location_id', 'in', self.location_id.ids),
+            ('state', 'in', ['assigned', 'partially_available']),
+            ('move_id.sale_line_id.order_id.gt_pickup_managed', '=', True)])
+        reservations.move_id.sale_line_id.order_id._gt_before_stock_change('Native inventory count changed; recheck preparation.')
+        return super()._apply_inventory(date=date)

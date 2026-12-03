@@ -4,6 +4,7 @@ import hashlib
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import SQL
 from .utils import safe_reason
 
 
@@ -16,6 +17,14 @@ class Location(models.Model):
 class Booking(models.Model):
     _inherit = 'gt.pickup.booking'
 
+    def _order_to_sql(self, table, order, reverse=False):
+        result = super()._order_to_sql(table, order, reverse)
+        if self.env.context.get('pickup_preparation_queue') and not reverse:
+            overdue = SQL("CASE WHEN %s IN ('booked','preparing') AND %s <= %s THEN 0 ELSE 1 END",
+                table.state, table.preparation_deadline, fields.Datetime.now())
+            return SQL('%s, %s', overdue, result)
+        return result
+
     priority = fields.Selection([('0', 'Normal'), ('1', 'High'), ('2', 'Urgent')], default='0', readonly=True)
     assigned_at = fields.Datetime(readonly=True)
     assigned_by_id = fields.Many2one('res.users', readonly=True)
@@ -26,7 +35,7 @@ class Booking(models.Model):
     last_stock_check = fields.Datetime(readonly=True)
     preparation_deadline = fields.Datetime(compute='_compute_deadline', store=True, index=True)
     pickup_date = fields.Date(related='slot_id.local_date', store=True, index=True)
-    queue_time = fields.Datetime(related='slot_id.start_datetime', store=True, index=True)
+    queue_time = fields.Datetime(string='Queue pickup time', related='slot_id.start_datetime', store=True, index=True)
     operational_notes = fields.Text(readonly=True)
     preparation_issue = fields.Text(readonly=True)
     timing_issue = fields.Char(readonly=True)
@@ -181,6 +190,15 @@ class Booking(models.Model):
             errors.append('Unexpected completed customer handover.')
         if any(m.state != 'done' for m in upstream):
             errors.append('Required internal preparation is incomplete.')
+        # One bounded read for the exact reservation dimensions. Native move lines
+        # can exist even when an inventory adjustment makes their backing stock unsafe.
+        quants = self.env['stock.quant'].search([('company_id', '=', self.company_id.id),
+            ('product_id', 'in', lines.product_id.ids), ('location_id', 'in', finals.move_line_ids.location_id.ids)])
+        backing = {}
+        for quant in quants:
+            key = (quant.product_id.id, quant.location_id.id, quant.lot_id.id, quant.package_id.id, quant.owner_id.id)
+            qty, reserved_qty = backing.get(key, (0, 0))
+            backing[key] = (qty + quant.quantity, reserved_qty + quant.reserved_quantity)
         rows, serials = [], set()
         for line in lines:
             product, unit = line.product_id, line.product_id.uom_id
@@ -216,6 +234,11 @@ class Booking(models.Model):
                     if ml.package_id and ml.package_id.location_id != ml.location_id:
                         valid = False
                         problems.append('Source package location is inconsistent.')
+                    key = (product.id, ml.location_id.id, ml.lot_id.id, ml.package_id.id, ml.owner_id.id)
+                    physical, quant_reserved = backing.get(key, (0, 0))
+                    if unit.compare(physical, quant_reserved) < 0 or unit.compare(quant_reserved, qty) < 0:
+                        valid = False
+                        problems.append('Native reservation is not backed by sufficient physical stock.')
                     if not valid:
                         problems.append('Invalid native reservation or tracking evidence.')
                     elif move.state in ('assigned', 'partially_available') and product.is_storable:
@@ -554,7 +577,7 @@ class Check(models.Model):
     uom_id = fields.Many2one(related='product_id.uom_id')
     tracking = fields.Selection(related='product_id.tracking')
     ordered_qty = fields.Float(related='sale_line_id.product_uom_qty')
-    ordered_uom_id = fields.Many2one(related='sale_line_id.product_uom_id')
+    ordered_uom_id = fields.Many2one(string='Ordered unit', related='sale_line_id.product_uom_id')
     required_qty = fields.Float(compute='_compute_evidence')
     ready_qty = fields.Float(compute='_compute_evidence')
     missing_qty = fields.Float(compute='_compute_evidence')
@@ -609,10 +632,16 @@ class Operation(models.TransientModel):
     operation = fields.Selection([('assign', 'Assign employee'), ('review', 'Review / resolve'),
         ('no_show', 'Mark no-show'), ('recover', 'Recover no-show')], required=True)
     user_id = fields.Many2one('res.users')
+    eligible_user_ids = fields.Many2many('res.users', compute='_compute_eligible_users')
     expected_user_id = fields.Many2one('res.users', readonly=True)
     destination_id = fields.Many2one('gt.pickup.slot')
     priority = fields.Selection([('0', 'Normal'), ('1', 'High'), ('2', 'Urgent')], default='0', required=True)
     reason = fields.Text(required=True)
+
+    def _compute_eligible_users(self):
+        for operation in self:
+            operation.booking_id._op_authorize(manager=True)
+            operation.eligible_user_ids = (operation.location_id.operator_ids | operation.location_id.manager_id).filtered('active')
 
     def action_apply(self):
         self.ensure_one()
