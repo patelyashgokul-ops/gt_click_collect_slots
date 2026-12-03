@@ -198,6 +198,11 @@ class Picking(models.Model):
     def write(self, vals):
         if vals.get('state') == 'done':
             self.filtered(lambda p: p.state != 'done')._gt_guard_final()
+        if vals.get('state') == 'cancel':
+            for picking in self:
+                if (picking.move_ids.filtered(lambda m: m.state != 'cancel')
+                        and any(o._gt_managed_lifecycle() for o in picking.move_ids._gt_orders())):
+                    raise ValidationError('Use native stock cancellation for managed pickup operations.')
         if {'location_id', 'location_dest_id', 'picking_type_id', 'company_id'}.intersection(vals):
             self.move_ids._gt_orders()._gt_before_stock_change('Warehouse operation identity changed; recheck stock.')
         return super().write(vals)

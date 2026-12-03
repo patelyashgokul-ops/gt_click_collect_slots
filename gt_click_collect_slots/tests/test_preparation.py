@@ -435,4 +435,5 @@ class TestPreparation(PickupCase):
         with self.assertRaises(AccessError): self.booking.with_user(self.manager).write({'state': 'collected'})
         with self.assertRaises(ValidationError), self.cr.savepoint(): self.line.move_ids.write({'state': 'done'})
         with self.assertRaises(ValidationError), self.cr.savepoint(): self.order.picking_ids.write({'state': 'done'})
+        with self.assertRaises(ValidationError), self.cr.savepoint(): self.order.picking_ids.write({'state': 'cancel'})
         with self.assertRaises(ValidationError), self.cr.savepoint(): self.line.move_ids.write({'sale_line_id': False})

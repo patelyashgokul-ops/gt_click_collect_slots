@@ -247,6 +247,8 @@ class Booking(models.Model):
             errors.append('Unsupported inventory route: final handover source does not match warehouse delivery steps.')
         if any(m.state == 'done' for m in finals):
             errors.append('Unexpected completed customer handover.')
+        if any(p.state == 'cancel' for p in (finals | upstream).picking_id):
+            errors.append('Cancelled native operation is inconsistent with active stock moves.')
         if any(m.state != 'done' for m in upstream):
             errors.append('Required internal preparation is incomplete.')
         for picking in (upstream | finals).picking_id:
