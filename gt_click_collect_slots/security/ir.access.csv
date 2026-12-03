@@ -45,3 +45,12 @@ check_company,Preparation check company,gt.pickup.check,,crud,"[('company_id','i
 check_operator,Preparation check operator,gt.pickup.check,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
 operation_manager,Pickup operational decision,gt.pickup.operation,group_manager,crud,
 operation_company,Pickup decision company,gt.pickup.operation,,crud,"[('booking_id.company_id','in',company_ids)]"
+
+collect_company,Collection wizard company,gt.pickup.collect.wizard,,crud,"[('booking_id.company_id','in',company_ids)]"
+collect_operator,Collection wizard operator,gt.pickup.collect.wizard,group_operator,crud,
+regenerate_company,Replacement wizard company,gt.pickup.regenerate.wizard,,crud,"[('booking_id.company_id','in',company_ids)]"
+regenerate_manager,Replacement wizard manager,gt.pickup.regenerate.wizard,group_manager,crud,
+notification_company,Notification company boundary,gt.pickup.notification,,crud,"[('company_id','in',company_ids)]"
+notification_operator,Safe notification operator,gt.pickup.notification,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
+mail_pickup_private,Private pickup mail boundary,mail.mail,,crud,"[('gt_pickup_private','=',False)]"
+message_pickup_private,Private pickup message boundary,mail.message,,crud,"[('gt_pickup_private','=',False)]"

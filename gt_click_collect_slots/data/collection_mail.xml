@@ -1,0 +1,232 @@
+<odoo>
+  <record id="mail_pickup_booking" model="mail.template">
+    <field name="name">Pickup: Your pickup is scheduled</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your pickup is scheduled - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your pickup is scheduled</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>Please wait for your ready-for-collection email before travelling to the store.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_ready" model="mail.template">
+    <field name="name">Pickup: Your order is ready for pickup</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your order is ready for pickup - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your order is ready for pickup</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>Your collection code:</p>
+        <p style="font-size:30px;letter-spacing:5px">
+          <strong t-out="ctx.get('pickup_code', '')"/>
+        </p>
+        <p>Valid until <span t-out="format_datetime(object.credential_id.expires_at, tz=object.location_id.timezone)"/> (<span t-out="object.location_id.timezone"/>).</p>
+        <p>Present this code to authorized store staff. It is an order-specific collection credential.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_replacement" model="mail.template">
+    <field name="name">Pickup: Your replacement collection code</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your replacement collection code - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your replacement collection code</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>Your collection code:</p>
+        <p style="font-size:30px;letter-spacing:5px">
+          <strong t-out="ctx.get('pickup_code', '')"/>
+        </p>
+        <p>Valid until <span t-out="format_datetime(object.credential_id.expires_at, tz=object.location_id.timezone)"/> (<span t-out="object.location_id.timezone"/>).</p>
+        <p>Present this code to authorized store staff. It is an order-specific collection credential.</p>
+        <p>Your previous collection code is now invalid.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_reminder" model="mail.template">
+    <field name="name">Pickup: Reminder: Your upcoming pickup</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Reminder: Your upcoming pickup - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Reminder: Your upcoming pickup</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p t-if="object.booking_id.preparation_issue or object.booking_id.exception or object.booking_id.sale_order_id.gt_pickup_exception">Preparation requires review. Please contact the store and wait for confirmation before travelling.</p>
+        <p t-elif="object.booking_id.state == 'ready'">Your order is ready for collection during your scheduled pickup window.</p>
+        <p t-else="">Preparation is ongoing. Please wait for your ready notification before travelling.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_rescheduled" model="mail.template">
+    <field name="name">Pickup: Your pickup has been rescheduled</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your pickup has been rescheduled - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your pickup has been rescheduled</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>Previous pickup: <span t-out="object.previous_slot_id.display_interval"/></p>
+        <p>Your updated time is shown above. Please wait for a new ready notification.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_cancelled" model="mail.template">
+    <field name="name">Pickup: Your pickup booking has been cancelled</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your pickup booking has been cancelled - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your pickup booking has been cancelled</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>This pickup reservation has been cancelled. Contact the store with any order or payment questions.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_collected" model="mail.template">
+    <field name="name">Pickup: Your order has been collected</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your order has been collected - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your order has been collected</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>Your order collection completed at <span t-out="format_datetime(object.booking_id.collected_datetime, tz=object.location_id.timezone)"/> (<span t-out="object.location_id.timezone"/>). Thank you.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+  <record id="mail_pickup_review" model="mail.template">
+    <field name="name">Pickup: Your pickup requires review</field>
+    <field name="model_id" ref="model_gt_pickup_notification"/>
+    <field name="subject">Your pickup requires review - {{ object.booking_id.sale_order_id.name }}</field>
+    <field name="email_from">{{ object.booking_id.location_id.notification_sender or object.company_id.email }}</field>
+    <field name="email_to">{{ object.recipient_id.email }}</field>
+    <field name="lang">{{ object.recipient_id.lang }}</field>
+    <field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html">
+      <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
+        <p>Hello <t t-out="object.recipient_id.name"/>,</p>
+        <h2>Your pickup requires review</h2>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>
+          <strong t-out="object.location_id.name"/>
+          <br/>
+          <span t-out="object.location_id.warehouse_id.partner_id.contact_address"/>
+        </p>
+        <p>Scheduled pickup: <span t-out="object.booking_id.local_pickup_time"/></p>
+        <p>Please contact the store to review your pickup arrangements before travelling.</p>
+        <p t-out="object.location_id.instructions"/>
+        <p>
+          <a t-att-href="object.booking_id.sale_order_id.get_base_url() + object.booking_id.sale_order_id.get_portal_url()">View your order</a>
+        </p>
+      </div>
+    </field>
+  </record>
+</odoo>
