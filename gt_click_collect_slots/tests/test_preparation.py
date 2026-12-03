@@ -8,15 +8,19 @@ from .preparation_common import preparation_fixture, receive
 
 @tagged('post_install', '-at_install')
 class TestPreparation(PickupCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.employee = cls.factory.user(login='prep_employee', sales=True)
+        cls.employee.group_ids += cls.env.ref('stock.group_stock_user')
+        cls.manager = cls.factory.user(login='prep_manager', manager=True, sales=True)
+        cls.manager.group_ids += cls.env.ref('stock.group_stock_user')
+
     def setUp(self):
         super().setUp()
         self.booking, self.line, self.slots = preparation_fixture(self.env)
         self.order = self.booking.sale_order_id
         self.store = self.booking.location_id
-        self.employee = self.factory.user(login='prep_employee', sales=True)
-        self.employee.group_ids += self.env.ref('stock.group_stock_user')
-        self.manager = self.factory.user(login='prep_manager', manager=True, sales=True)
-        self.manager.group_ids += self.env.ref('stock.group_stock_user')
         self.store.write({'operator_ids': [(6, 0, self.employee.ids)], 'manager_id': self.manager.id})
 
     def start(self, booking=None):
