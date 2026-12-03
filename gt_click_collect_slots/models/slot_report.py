@@ -52,3 +52,33 @@ class SlotReport(models.Model):
 
     def unlink(self):
         raise AccessError(self.env._('Slot reports are read only.'))
+
+
+class SecurityReport(models.Model):
+    _name = 'gt.pickup.security.report'
+    _description = 'Sanitized current collection credential status'
+    _auto = False
+
+    booking_id = fields.Many2one('gt.pickup.booking', readonly=True)
+    company_id = fields.Many2one('res.company', readonly=True)
+    location_id = fields.Many2one('gt.pickup.location', readonly=True)
+    assigned_user_id = fields.Many2one('res.users', readonly=True)
+    pickup_date = fields.Date(readonly=True)
+    state = fields.Selection([(s, s.title()) for s in ('active', 'locked', 'expired', 'invalidated', 'consumed')], readonly=True)
+
+    def init(self):
+        tools.drop_view_if_exists(self.env.cr, self._table)
+        self.env.cr.execute('''CREATE VIEW gt_pickup_security_report AS
+            SELECT b.id, b.id AS booking_id, b.company_id, b.location_id, b.assigned_user_id, b.pickup_date,
+                CASE WHEN c.state='active' AND c.expires_at<=timezone('UTC',statement_timestamp())
+                    THEN 'expired' ELSE c.state END AS state
+            FROM gt_pickup_booking b JOIN gt_pickup_otp c ON c.booking_id=b.id AND c.version=b.credential_version''')
+
+    def create(self, values):
+        raise AccessError(self.env._('Collection security reports are read only.'))
+
+    def write(self, values):
+        raise AccessError(self.env._('Collection security reports are read only.'))
+
+    def unlink(self):
+        raise AccessError(self.env._('Collection security reports are read only.'))

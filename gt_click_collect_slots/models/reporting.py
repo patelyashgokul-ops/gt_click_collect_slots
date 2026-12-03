@@ -16,6 +16,7 @@ class Booking(models.Model):
     preparation_minutes_valid = fields.Float(compute='_compute_report_metrics', store=True, aggregator='sum')
     preparation_sample = fields.Integer(compute='_compute_report_metrics', store=True)
     preparation_on_time = fields.Integer(compute='_compute_report_metrics', store=True)
+    ready_before_pickup = fields.Integer(compute='_compute_report_metrics', store=True)
     collected_count = fields.Integer(compute='_compute_report_metrics', store=True)
     cancelled_count = fields.Integer(compute='_compute_report_metrics', store=True)
     no_show_count = fields.Integer(compute='_compute_report_metrics', store=True)
@@ -34,6 +35,7 @@ class Booking(models.Model):
             b.preparation_sample = int(valid)
             b.preparation_minutes_valid = (b.report_ready_at-b.report_cycle_start).total_seconds()/60 if valid else 0
             b.preparation_on_time = int(valid and bool(b.preparation_deadline) and b.report_ready_at <= b.preparation_deadline)
+            b.ready_before_pickup = int(valid and b.report_ready_at <= b.start_datetime)
             b.collected_count = int(collected)
             b.cancelled_count = int(b.state == 'cancelled')
             b.no_show_count = int(b.state == 'no_show')
@@ -50,7 +52,7 @@ class Booking(models.Model):
             self._op_write({'report_cycle_start': fields.Datetime.now(), 'report_ready_at': False,
                 'report_preparer_id': False})
         elif kind == 'ready':
-            self._op_write({'report_ready_at': fields.Datetime.now(), 'report_preparer_id': self.env.uid})
+            self._op_write({'report_ready_at': fields.Datetime.now(), 'report_preparer_id': self.prepared_by_id.id or self.env.uid})
         return result
 
 
@@ -64,7 +66,9 @@ class Dashboard(models.AbstractModel):
         if not isinstance(filters, dict) or set(filters)-{'period', 'date_from', 'date_to', 'company_id', 'location_id', 'employee_id'}:
             raise ValidationError(self.env._('Unsupported reporting filters.'))
         manager = self.env.user.has_group('gt_click_collect_slots.group_manager')
-        locations = self.env['gt.pickup.location'].with_context(active_test=False).search([])
+        locations = self.env['gt.pickup.location'].with_context(active_test=False).search([], limit=201)
+        if len(locations) > 200:
+            raise ValidationError(self.env._('Reporting supports at most 200 authorized pickup locations.'))
         for key in ('company_id', 'location_id', 'employee_id'):
             if filters.get(key) and (type(filters[key]) is not int or filters[key] <= 0):
                 raise ValidationError(self.env._('Invalid reporting identifier.'))
@@ -186,8 +190,7 @@ class Dashboard(models.AbstractModel):
         eligible = bookings.search_count(mature)
         completed = bookings.search_count(mature+[('collected_count', '=', 1)])
         no_show_eligible = mature+[('preparation_sample', '=', 1), ('report_ready_at', '!=', False)]
-        # Compare ready time with the slot start using the validated deadline-based flag.
-        no_show_eligible += [('preparation_on_time', '=', 1)]
+        no_show_eligible += [('ready_before_pickup', '=', 1)]
         no_show_denominator = bookings.search_count(no_show_eligible)
         no_show_numerator = bookings.search_count(no_show_eligible+[('state', '=', 'no_show')])
         slots = self.env['gt.pickup.slot'].with_context(active_test=False).search(self._domain(ranges, 'local_date'), limit=20001)
@@ -243,6 +246,7 @@ class Dashboard(models.AbstractModel):
         if employee:
             events += [('booking_id.assigned_user_id', '=', employee)]
         historical = dict(self.env['gt.pickup.event']._read_group(events+[('event_type', 'in', ['no_show', 'no_show_recovered', 'verification_failed', 'credential_locked', 'credential_regenerated', 'native_handover_failed'])], ['event_type'], ['__count']))
+        security = dict(self.env['gt.pickup.security.report']._read_group(cohort, ['state'], ['__count'])) if manager else {}
         return {'version': 1, 'refreshed_at': str(now), 'manager': manager, 'kpis': kpis,
             'locations': [{'id': l.id, 'name': l.name, 'timezone': l.timezone} for l in locations],
             'companies': [{'id': c.id, 'name': c.name} for c in self.env.companies],
@@ -260,8 +264,10 @@ class Dashboard(models.AbstractModel):
             'trends': [{'date': day, **row} for day, row in sorted(trends.items())],
             'notifications': dict(self.env['gt.pickup.notification']._read_group(notification, ['state'], ['__count'])),
             'history': historical if manager else {k: v for k, v in historical.items() if k.startswith('no_show')},
+            'security': security,
             'workload': workload,
             'upcoming': [{'id': b.id, 'name': b.name, 'order': b.sale_order_id.name, 'customer': b.partner_id.name,
                 'time': b.local_pickup_time, 'location': b.location_id.name, 'state': b.state,
                 'employee': b.assigned_user_id.name or '', 'issue': bool(b.exception or b.preparation_issue or b.timing_issue),
+                'stock': b.stock_readiness,
                 'remaining': b.time_remaining} for b in upcoming]}

@@ -60,3 +60,5 @@ mail_pickup_private,Private pickup mail boundary,mail.mail,,crud,"[('gt_pickup_p
 message_pickup_private,Private pickup message boundary,mail.message,,crud,"[('gt_pickup_private','=',False)]"
 slot_report_company,Slot report company boundary,gt.pickup.slot.report,,crud,"[('company_id','in',company_ids)]"
 slot_report_operator,Slot report location boundary,gt.pickup.slot.report,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
+security_report_company,Security report company boundary,gt.pickup.security.report,,crud,"[('company_id','in',company_ids)]"
+security_report_manager,Security report manager boundary,gt.pickup.security.report,group_manager,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
