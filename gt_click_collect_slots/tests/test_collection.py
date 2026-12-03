@@ -399,6 +399,29 @@ class TestCollection(PickupCase):
         self.assertEqual(c.state, 'invalidated')
         self.assertEqual(self.b.state, 'ready')
 
+    def test_t235_scheduled_bounded_retry(self):
+        event = self.events('booking')
+        if event.state == 'failed':
+            self.assertTrue(event.with_user(self.manager).action_retry())
+        self.assertEqual(event.state, 'queued')
+        mail_id = event.mail_id.id
+        now = fields.Datetime.now()
+        for cycle in range(5):
+            instant = now+timedelta(minutes=16*cycle)
+            with at_time(instant):
+                if event.state == 'queued':
+                    with patch.object(type(self.env['ir.mail_server']), '_connect__', side_effect=OSError('Isolated SMTP unavailable')):
+                        event.mail_id.sudo().send()
+                self.env['gt.pickup.notification'].sudo()._cron_notifications()
+                self.assertEqual(event.state, 'failed')
+                previous = event.retry_count
+            with at_time(instant+timedelta(minutes=16)):
+                self.env['gt.pickup.notification'].sudo()._cron_notifications()
+                self.assertEqual(event.retry_count, min(3, previous+1))
+                self.assertEqual(event.state, 'queued' if previous < 3 else 'failed')
+                self.assertEqual(event.mail_id.id, mail_id)
+        self.assertEqual(event.retry_count, 3)
+
     def test_t236_missing_recipient(self):
         self.b.sale_order_id.partner_id.sudo().email = False
         self.ready()
