@@ -4,6 +4,18 @@
 
 This addon extends native `website_sale_collect` warehouse pickup with a secure scheduling foundation. It does not replace native sales, warehouse selection, payments or stock records.
 
+## Phase 2 checkout workflow
+
+Website settings now provide pickup scheduling, self-service rescheduling, instructions, remaining capacity, reservation countdown and customer information. Scheduling is disabled by default. Creating a scheduling policy marks its warehouse as managed; an archived/missing policy or disabled website blocks new managed pickup checkout instead of silently allowing an unscheduled order. Standard shipping and native warehouses outside addon scope retain their standard workflow. Existing managed commitments remain guarded when scheduling is disabled.
+
+Customers choose their store through native Click & Collect, then reserve a generated pickup time in the checkout selector. Availability is informational and bounded to 200 returned times from at most 2,000 generated candidates. Holds reserve one order place and survive reload/retry. Replacing a slot retains the original expiry; explicit extensions are capped at 60 minutes from hold creation. Failed/cancelled payment attempts leave a valid hold until its existing expiry; there is no automatic extension. Expired holds require a new reservation before initiating another payment attempt.
+
+Native sale confirmation commits the booking, including native zero-value checkout and supported pending pay-on-site transactions. Partial authorization and ordinary pending payments follow native rules. A late payment attempts capacity reacquisition at the requested time; if it cannot succeed, the native order/payment are retained and a scheduling exception blocks outbound customer handover. Managers with native sale-order access use **Scheduling review → Pickup scheduling → Assign pickup time** to choose an eligible time and give a resolution reason. Capacity cannot be overridden. Recovery also supports a committed order without an original reservation.
+
+Confirmation and authorized native portal orders show accurate pickup details. Authorized customers can reschedule booked pickups at the same store, before the cutoff, when enabled. Native sale cancellation cancels eligible held/booked reservations. These flows create no extra orders, payments or stock reservations. Preparation, notifications, readiness, OTP, complete portal dashboards and secure collection remain later phases. This development addon is not ready for production publication.
+
+Phase 2 implementation, test commands and limitations are recorded in `.test/phase_02_report.md`, `.test/phase_02_test_results.txt` and `.test/requirements_traceability.md`.
+
 ## Phase 1 functionality
 
 - One active scheduling policy per company and warehouse, with explicit website applicability.
