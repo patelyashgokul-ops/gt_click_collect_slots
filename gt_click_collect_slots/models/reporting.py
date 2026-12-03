@@ -236,11 +236,17 @@ class Dashboard(models.AbstractModel):
         workload = []
         people = employees if manager else employees.filtered(lambda u: u.id == self.env.uid)
         active = dict((u.id, n) for u, n in bookings._read_group(confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])], ['assigned_user_id'], ['__count']) if u)
+        active_states = {(u.id, state): n for u, state, n in bookings._read_group(
+            confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])], ['assigned_user_id', 'state'], ['__count']) if u}
+        employee_overdue = {u.id: n for u, n in bookings._read_group(
+            confirmed+[('preparation_overdue', '=', True)], ['assigned_user_id'], ['__count']) if u}
         preparation = {u.id: (n, d) for u, n, d in bookings._read_group(confirmed+[('preparation_sample', '=', 1)], ['report_preparer_id'], ['__count', 'preparation_minutes_valid:sum']) if u}
         collectors = dict((u.id, n) for u, n in bookings._read_group(confirmed+[('collected_count', '=', 1)], ['collected_by_id'], ['__count']) if u)
         for person in people.sorted('id')[:100]:
             n, d = preparation.get(person.id, (0, 0))
             workload.append({'id': person.id, 'name': person.name, 'active': active.get(person.id, 0), 'prepared': n,
+                'awaiting': active_states.get((person.id, 'booked'), 0), 'preparing': active_states.get((person.id, 'preparing'), 0),
+                'ready': active_states.get((person.id, 'ready'), 0), 'overdue': employee_overdue.get(person.id, 0),
                 'minutes': d/n if n else None, 'collected': collectors.get(person.id, 0)})
         events = self._domain(ranges, 'timestamp')
         if employee:
