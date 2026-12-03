@@ -29,6 +29,7 @@ class Booking(models.Model):
     queue_time = fields.Datetime(related='slot_id.start_datetime', store=True, index=True)
     operational_notes = fields.Text(readonly=True)
     preparation_issue = fields.Text(readonly=True)
+    timing_issue = fields.Char(readonly=True)
     issue_since = fields.Datetime(readonly=True)
     operations_checked_at = fields.Datetime(default='1970-01-01', readonly=True, index=True)
     no_show_at = fields.Datetime(readonly=True)
@@ -58,7 +59,7 @@ class Booking(models.Model):
         for b in self:
             b.preparation_overdue = b.state in ('booked', 'preparing') and now >= b.preparation_deadline
             b.pickup_overdue = b.state == 'ready' and now > b.end_datetime
-            b.no_show_review = (b.state == 'ready' and bool(b.first_ready_at) and b.first_ready_at <= b.start_datetime
+            b.no_show_review = (b.state == 'ready' and bool(b.ready_datetime) and b.ready_datetime <= b.start_datetime
                 and now >= b.end_datetime + timedelta(minutes=b.location_id.grace_minutes))
             minutes = int((b.start_datetime - now).total_seconds() // 60)
             b.time_remaining = f'{abs(minutes)} min ' + ('before pickup' if minutes >= 0 else 'after pickup start')
@@ -80,7 +81,7 @@ class Booking(models.Model):
         self.flush_model(['state', 'first_ready_at', 'slot_id', 'location_id'])
         self.env.cr.execute('''SELECT b.id FROM gt_pickup_booking b
             JOIN gt_pickup_slot s ON s.id=b.slot_id JOIN gt_pickup_location l ON l.id=b.location_id
-            WHERE b.state='ready' AND b.first_ready_at <= s.start_datetime
+            WHERE b.state='ready' AND b.ready_datetime <= s.start_datetime
             AND s.end_datetime + l.grace_minutes * interval '1 minute' <= %s''', [fields.Datetime.now()])
         return [('id', 'in', [r[0] for r in self.env.cr.fetchall()])]
 
@@ -520,8 +521,18 @@ class Booking(models.Model):
             b._compute_timing()
             timing = ('No-show review required' if b.no_show_review else
                 'Customer pickup overdue' if b.pickup_overdue else 'Preparation overdue: retailer delay' if b.preparation_overdue else False)
-            if timing and not b.preparation_issue:
-                b._set_issue(timing)
+            if timing != (b.timing_issue or False):
+                b._op_write({'timing_issue': timing})
+                if timing:
+                    b._event('overdue_review', b.state, b.state, reason=timing)
+                summary = 'Review pickup timing: ' + b.name
+                activities = b.sale_order_id.sudo().activity_ids.filtered(lambda a: a.summary == summary)
+                manager = b.location_id.manager_id
+                if timing and manager and manager.active and not activities:
+                    b.sale_order_id.sudo().activity_schedule('mail.mail_activity_data_todo', user_id=manager.id,
+                        summary=summary, note='Review pickup timing in the operations desk.')
+                elif not timing and activities:
+                    activities.action_done()
             b._op_write({'operations_checked_at': fields.Datetime.now()})
 
     def init(self):

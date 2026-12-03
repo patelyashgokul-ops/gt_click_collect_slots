@@ -76,7 +76,7 @@ class Move(models.Model):
 
     def _gt_guard_final(self):
         self.sudo().filtered(lambda m: m.location_dest_id.usage == 'customer'
-            and m.location_id.usage != 'customer' and not m.origin_returned_move_id)._gt_orders()._gt_handover_guard()
+            and m.location_id.usage != 'customer')._gt_orders()._gt_handover_guard()
 
     @api.model_create_multi
     def create(self, vals_list):
