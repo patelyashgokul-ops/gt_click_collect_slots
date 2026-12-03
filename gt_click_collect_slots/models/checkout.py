@@ -65,10 +65,14 @@ class Order(models.Model):
     gt_pickup_exception = fields.Boolean(readonly=True, copy=False)
     gt_pickup_exception_reason = fields.Text(readonly=True, copy=False, groups='gt_click_collect_slots.group_manager')
     gt_pickup_exception_at = fields.Datetime(readonly=True, copy=False)
+    gt_pickup_exception_location_id = fields.Many2one('gt.pickup.location', readonly=True, copy=False,
+        check_company=True, groups='gt_click_collect_slots.group_manager',
+        help='Validated pickup location when the scheduling issue was recorded.')
     gt_pickup_booking_ids = fields.One2many('gt.pickup.booking', 'sale_order_id')
 
     def write(self, vals):
-        if {'gt_pickup_managed', 'gt_pickup_exception', 'gt_pickup_exception_reason', 'gt_pickup_exception_at'}.intersection(vals):
+        if {'gt_pickup_managed', 'gt_pickup_exception', 'gt_pickup_exception_reason', 'gt_pickup_exception_at',
+                'gt_pickup_exception_location_id'}.intersection(vals):
             raise AccessError(self.env._('Pickup metadata is maintained by the scheduling service.'))
         return super().write(vals)
 
@@ -79,6 +83,8 @@ class Order(models.Model):
         return super().create(vals_list)
 
     def _gt_metadata(self, values):
+        if values.get('gt_pickup_exception') is False:
+            values = dict(values, gt_pickup_exception_location_id=False)
         return super(Order, self.sudo()).write(values)
 
     def _gt_bookings(self):
@@ -251,9 +257,11 @@ class Order(models.Model):
         self.ensure_one()
         if self.gt_pickup_exception:
             return
-        self._gt_metadata({'gt_pickup_managed': True, 'gt_pickup_exception': True,
-                           'gt_pickup_exception_reason': reason, 'gt_pickup_exception_at': fields.Datetime.now()})
         booking = self._gt_bookings()[:1]
+        location = booking.location_id or self._gt_location()
+        self._gt_metadata({'gt_pickup_managed': True, 'gt_pickup_exception': True,
+                           'gt_pickup_exception_reason': reason, 'gt_pickup_exception_at': fields.Datetime.now(),
+                           'gt_pickup_exception_location_id': location.id})
         if booking:
             booking._flag_exception(reason)
         elif location := self._gt_location():

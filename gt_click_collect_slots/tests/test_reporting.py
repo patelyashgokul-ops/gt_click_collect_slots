@@ -279,6 +279,24 @@ class TestReporting(PickupCase):
         self.assertFalse(b.issue_age_label)
         self.assertEqual(len(b.event_ids.filtered(lambda e: e.event_type == 'exception')), 3)
 
+    def test_t279_scheduling_issues_without_confirmed_booking(self):
+        b = self.booking('held')
+        b._op_write({'state': 'expired'})
+        b.sale_order_id._gt_exception('Expired reservation requires scheduling review')
+        unbooked = self.factory.order(self.location)
+        unbooked._gt_exception('Native order requires scheduling review')
+        data = self.data()
+        self.assertEqual(data['kpis']['total'], 0)
+        self.assertEqual(data['kpis']['exceptions'], 1)
+        self.assertEqual(data['kpis']['scheduling_issues'], 2)
+        action = self.service.open_metric('scheduling_issues', {'location_id': self.location.id})
+        self.assertEqual(self.env['sale.order'].with_user(self.manager).search_count(action['domain']), 2)
+        with self.assertRaises(AccessError):
+            unbooked.with_user(self.manager).write({'gt_pickup_exception_location_id': self.location.id})
+        unbooked._gt_metadata({'gt_pickup_exception': False})
+        self.assertFalse(unbooked.gt_pickup_exception_location_id)
+        self.assertEqual(self.data()['kpis']['scheduling_issues'], 1)
+
     def test_t314_t315_logical_notifications(self):
         b = self.booking()
         event = self.env['gt.pickup.notification']._queue(b, 'booking', 'report-key')

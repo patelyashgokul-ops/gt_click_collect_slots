@@ -199,13 +199,21 @@ class Dashboard(models.AbstractModel):
                 ('event_ids', 'not any', [('event_type', '=', 'no_show_recovered')])]),
             'cancelled': ('gt.pickup.booking', cohort+[('state', '=', 'cancelled')]),
             'holds': ('gt.pickup.booking', cohort+[('state', '=', 'held'), ('hold_expiry', '>', str(now))]),
-            'exceptions': ('gt.pickup.booking', confirmed+exception),
+            'exceptions': ('gt.pickup.booking', cohort+exception),
             'unassigned': ('gt.pickup.booking', confirmed+[('assigned_user_id', '=', False), ('state', 'in', ['booked', 'preparing'])]),
             'failures': ('gt.pickup.notification', notification+[('state', '=', 'failed')]),
             'shortages': ('gt.pickup.booking', confirmed+[('preparation_issue', 'ilike', 'Stock shortage')]),
             'prep_overdue': ('gt.pickup.booking', confirmed+[('preparation_overdue', '=', True)]),
             'upcoming': ('gt.pickup.booking', confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])]),
         }
+        if manager and self.env['sale.order'].has_access('read'):
+            review_scope = Domain.OR([[('gt_pickup_exception_location_id', '=', loc.id),
+                ('gt_pickup_exception_at', '>=', str(low)), ('gt_pickup_exception_at', '<', str(high))]
+                for loc, _start, _end, low, high in ranges])
+            review = list(review_scope & Domain('gt_pickup_exception', '=', True))
+            if employee:
+                review += [('gt_pickup_booking_ids', 'any', [('assigned_user_id', '=', employee)])]
+            definitions['scheduling_issues'] = ('sale.order', review)
         return locations, employees, employee, manager, now, ranges, cohort, confirmed, notification, definitions
 
     @api.model

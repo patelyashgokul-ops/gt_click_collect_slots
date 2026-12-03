@@ -92,8 +92,13 @@ class TestCheckoutPayment(PickupCase):
         return tx
 
     def test_t73_late_full(self):
+        manager = self.factory.user(login='late_payment_dashboard_manager', manager=True, sales=True)
+        self.location.manager_id = manager
         self.late_full()
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
+        data = self.env['gt.pickup.dashboard'].with_user(manager).get_dashboard({'location_id': self.location.id})
+        self.assertEqual(data['kpis']['scheduling_issues'], 1)
+        self.assertEqual(data['kpis']['exceptions'], 1)
 
     def test_t74_duplicate_late(self):
         self.location.manager_id = self.factory.user(login='gt_late_review_manager', manager=True, sales=True)
