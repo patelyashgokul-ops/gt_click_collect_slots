@@ -45,3 +45,14 @@ class TestPreparationDesk(PickupCase):
         with self.assertRaises(ValidationError) as error:
             b.sale_order_id.write({'state': 'cancel'})
         self.assertIn('native sale order cancellation', str(error.exception))
+
+    def test_completed_upstream_requires_final_operation(self):
+        b, line, slots = preparation_fixture(self.env, steps='pick_ship')
+        upstream = b._stock_evidence()[1]
+        upstream.move_ids.picked = True
+        upstream.button_validate()
+        final = b._stock_evidence()[2]
+        self.assertTrue(final)
+        final.action_cancel()
+        self.assertFalse(b.action_recheck_stock())
+        self.assertIn('Missing native stock operations', b.preparation_issue)

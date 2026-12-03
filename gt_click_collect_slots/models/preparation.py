@@ -273,7 +273,7 @@ class Booking(models.Model):
             if not product.is_storable:
                 problems.append('Unsupported physical product: enable native inventory tracking.')
             if not moves:
-                pending = upstream.filtered(lambda m: m.sale_line_id == line and m.state != 'cancel')
+                pending = upstream.filtered(lambda m: m.sale_line_id == line and m.state not in ('done', 'cancel'))
                 if pending and warehouse.delivery_steps != 'ship_only':
                     problems.append('Final handover awaits native internal preparation and push rules.')
                 else:
