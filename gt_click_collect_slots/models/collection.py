@@ -211,7 +211,8 @@ class Booking(models.Model):
         if recent >= self.location_id.otp_hourly_limit + 1 or self.booking_failed_attempts >= 20:
             return 'Collection security limit reached. Contact the system administrator for review.'
         self._issue_credential(replacement=True)
-        self._event('credential_regenerated', 'ready', 'ready', reason=safe_reason(reason))
+        self._event('credential_regenerated', 'ready', 'ready',
+                    reason=re.sub(r'(?<![0-9])[0-9]{6}(?![0-9])', '[redacted]', safe_reason(reason)))
         return False
 
     def _collect(self, code):

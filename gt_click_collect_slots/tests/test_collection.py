@@ -1,6 +1,7 @@
 """Real native inventory and restricted-user security for collection and mail."""
 from datetime import timedelta
 import os
+import logging
 from unittest.mock import patch
 
 from odoo import fields
@@ -392,3 +393,39 @@ class TestCollection(PickupCase):
             self.assertTrue(self.b._collect(self.code))
         self.assertEqual(c.state, 'invalidated')
         self.assertNotEqual(self.line.move_ids.state, 'done')
+
+    def test_t233_obsolete_native_send_suppressed(self):
+        self.ready()
+        event = self.events('ready')
+        mail = event.mail_id
+        self.line.move_ids._do_unreserve()
+        with patch.object(type(self.env['ir.mail_server']), '_connect__') as connect:
+            mail.sudo().send()
+        connect.assert_not_called()
+        self.assertEqual(mail.state, 'cancel')
+
+    def test_t244_preparation_delay_reminder(self):
+        self.b._set_issue('Retailer preparation delay')
+        with at_time(self.b.start_datetime-timedelta(minutes=60)):
+            self.env['gt.pickup.booking'].sudo()._cron_collection()
+        body = self.events('reminder').mail_id.body_html
+        self.assertIn('wait for confirmation before travelling', body)
+        self.assertNotIn('Your order is ready for collection', body)
+
+    def test_t259_sanitized_logs(self):
+        messages = []
+        class Capture(logging.Handler):
+            def emit(self, record):
+                messages.append(record.getMessage())
+        capture = Capture()
+        root = logging.getLogger()
+        root.addHandler(capture)
+        try:
+            c = self.ready()
+            self.b._collect('999999')
+            self.b._collect(self.code)
+        finally:
+            root.removeHandler(capture)
+        content = '\n'.join(messages)
+        for private in (self.code, c.digest, c.salt, os.environ['GT_PICKUP_OTP_SECRET']):
+            self.assertNotIn(private, content)

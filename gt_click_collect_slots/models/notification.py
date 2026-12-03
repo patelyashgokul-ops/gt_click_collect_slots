@@ -256,6 +256,7 @@ class Mail(models.Model):
     def send(self, auto_commit=False, raise_exception=False, post_send_callback=None):
         # Native worker may hold an old list of queued mail IDs. Recheck while
         # holding the SAME order mutex as cancellation/regeneration/collection.
+        self.check_access('write')
         events = self.env['gt.pickup.notification'].sudo().search([('mail_id', 'in', self.ids)])
         managed_ids = set(events.mail_id.ids)
         for event in events.sorted(lambda e: (e.booking_id.sale_order_id.id, e.id)):
