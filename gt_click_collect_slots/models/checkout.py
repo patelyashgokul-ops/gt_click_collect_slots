@@ -4,6 +4,7 @@ from datetime import timedelta
 import pytz
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from .utils import safe_reason
 
 # An RPC context cannot manufacture this object. Only the private native payment
 # adapter supplies it; do not replace this with a client-settable boolean.
@@ -144,7 +145,9 @@ class Order(models.Model):
         service._order_lock(self.sudo())
         existing = self._gt_bookings().filtered(lambda b: b.state in ('held', 'booked'))[:1]
         if reschedule:
-            if not self.website_id.gt_reschedule_enabled or not existing or existing.state != 'booked' or existing.exception or self.gt_pickup_exception:
+            if (not self.website_id.gt_reschedule_enabled or not existing or existing.state != 'booked'
+                    or existing.exception or self.gt_pickup_exception
+                    or fields.Datetime.now() >= existing.start_datetime-timedelta(minutes=location.cutoff_minutes)):
                 raise ValidationError(self.env._('This booking cannot be rescheduled online.'))
             existing._reschedule(slot, reason='Customer self-service rescheduling')
             return existing
@@ -290,6 +293,9 @@ class Booking(models.Model):
     def _manager_assign(self, destination, reason):
         self.ensure_one()
         self._authorize(self.location_id)
+        reason = safe_reason(reason)
+        if not reason:
+            raise ValidationError(self.env._('A resolution reason is required.'))
         if self.sale_order_id.state != 'sale' or not (self.exception or self.sale_order_id.gt_pickup_exception):
             raise ValidationError(self.env._('A committed order with a scheduling exception is required.'))
         self._locked(destination)
