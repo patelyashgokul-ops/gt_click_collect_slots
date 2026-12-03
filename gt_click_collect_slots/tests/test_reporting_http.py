@@ -2,11 +2,11 @@
 from unittest.mock import patch
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import ChromeBrowser
-from .common import PickupFixtures
+from .common import PickupFixtures, PickupBrowserMixin
 
 
 @tagged('post_install', '-at_install')
-class TestReportingHttp(HttpCase):
+class TestReportingHttp(PickupBrowserMixin, HttpCase):
     def browser_js(self, *args, **kwargs):
         run = ChromeBrowser._wait_code_ok
         def capture(browser, *values, **options):

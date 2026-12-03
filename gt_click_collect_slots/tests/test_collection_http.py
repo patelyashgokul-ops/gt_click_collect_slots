@@ -5,12 +5,12 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
-from .common import PickupFixtures
+from .common import PickupFixtures, PickupBrowserMixin
 from .preparation_common import preparation_fixture
 
 
 @tagged('post_install', '-at_install')
-class TestCollectionHttp(HttpCase):
+class TestCollectionHttp(PickupBrowserMixin, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

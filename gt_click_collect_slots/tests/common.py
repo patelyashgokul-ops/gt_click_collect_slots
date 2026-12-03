@@ -2,11 +2,41 @@
 from datetime import datetime
 import os
 import secrets
+import logging
+import psutil
 from unittest.mock import patch
 
 from odoo import fields
 from odoo.tests import TransactionCase
 from odoo.tests.common import new_test_user
+
+
+class PickupBrowserMixin:
+    """Tolerate an already-exited Windows Chrome only after actual JS success.
+
+    Native browser startup, script failures, timeouts and all business assertions
+    remain fatal. No Odoo/psutil source is changed and no browser check is skipped.
+    """
+    def browser_js(self, *args, **kwargs):
+        from odoo.tests.common import ChromeBrowser
+        run = ChromeBrowser._wait_code_ok
+        succeeded = False
+
+        def verify(browser, *values, **options):
+            nonlocal succeeded
+            result = run(browser, *values, **options)
+            succeeded = (browser._result.done() and browser._result.exception() is None
+                and browser._result.result() is True)
+            return result
+
+        with patch.object(ChromeBrowser, '_wait_code_ok', verify):
+            try:
+                return super().browser_js(*args, **kwargs)
+            except psutil.NoSuchProcess:
+                if not succeeded:
+                    raise
+                logging.getLogger(__name__).warning(
+                    'Native Chromium exited during cleanup after verified JavaScript success; continuing business postconditions.')
 
 
 def at_time(value):
