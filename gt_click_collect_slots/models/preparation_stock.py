@@ -130,12 +130,17 @@ class Move(models.Model):
 class MoveLine(models.Model):
     _inherit = 'stock.move.line'
 
+    def _gt_guard_final(self):
+        final = self.sudo().filtered(lambda ml: ml.location_dest_id.usage == 'customer'
+            and ml.location_id.usage != 'customer')
+        (final.move_id._gt_orders() | final.picking_id.sale_id | final.picking_id.reference_ids.sale_ids)._gt_handover_guard()
+
     @api.model_create_multi
     def create(self, vals_list):
         moves = self.env['stock.move'].sudo().browse([v['move_id'] for v in vals_list if v.get('move_id')])
         moves._gt_orders()._gt_before_stock_change('Reservation or tracking changed; recheck preparation.')
         result = super().create(vals_list)
-        result.filtered(lambda ml: ml.state == 'done').move_id._gt_guard_final()
+        result.filtered(lambda ml: ml.state == 'done')._gt_guard_final()
         return result
 
     def write(self, vals):
@@ -153,7 +158,7 @@ class MoveLine(models.Model):
         return super().unlink()
 
     def _action_done(self):
-        self.move_id._gt_guard_final()
+        self._gt_guard_final()
         # Direct move-line completion must also serialize internal preparation.
         self.move_id._gt_orders()._gt_before_stock_change('Internal preparation operation completed; recheck stock.')
         return super()._action_done()

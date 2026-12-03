@@ -477,6 +477,9 @@ class Booking(models.Model):
         self._locked(destination)
         if self.state != 'no_show' or not safe_reason(reason):
             raise ValidationError('A no-show booking and recovery reason are required.')
+        if self.sudo().search_count([('sale_order_id', '=', self.sale_order_id.id),
+                ('id', '!=', self.id), ('state', 'in', ['held', 'booked', 'preparing', 'ready', 'collected'])]):
+            raise ValidationError('This order already has a replacement pickup booking.')
         if destination == self.slot_id:
             raise ValidationError('Choose a new pickup slot.')
         self._validate(self.sale_order_id, destination, confirmation=True)
@@ -492,6 +495,10 @@ class Booking(models.Model):
             'location_id': self.location_id.id, 'slot_id': destination.id, 'sale_order_id': self.sale_order_id.id,
             'state': 'booked', 'booked_datetime': fields.Datetime.now(), 'assigned_user_id': self.assigned_user_id.id})
         replacement._event('no_show_recovery', 'no_show', 'booked', old_slot=self.slot_id, reason=reason)
+        if self.assigned_user_id:
+            replacement._op_write({'assigned_at': fields.Datetime.now(), 'assigned_by_id': self.env.uid})
+            replacement._event('employee_assigned', 'booked', 'booked',
+                reason=f'Recovered from {self.name}; user {self.assigned_user_id.id}')
         self._event('no_show_recovered', 'no_show', 'no_show', reason=f'{replacement.name}: {safe_reason(reason)}')
         return replacement
 
