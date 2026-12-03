@@ -54,7 +54,13 @@ class Location(models.Model):
 
     def write(self, vals):
         self._lock()
-        return super().write(vals)
+        protected = {'warehouse_id', 'company_id', 'timezone', 'slot_minutes', 'capacity', 'website_ids', 'active'}
+        if protected.intersection(vals) and self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', self.ids)]):
+            raise ValidationError('Policy has booking history; protected scheduling fields cannot change.')
+        result = super().write(vals)
+        for r in self:
+            self.env['gt.pickup.event']._append({'company_id': r.company_id.id, 'location_id': r.id, 'event_type': 'configuration_changed', 'details': ', '.join(sorted(vals))})
+        return result
 
     def unlink(self):
         raise AccessError('Archive pickup policies to preserve history.')
@@ -77,10 +83,16 @@ class Schedule(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))._lock()
+        self._guard_bookings([v['location_id'] for v in vals_list])
         return super().create(vals_list)
+
+    def _guard_bookings(self, location_ids):
+        if self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', location_ids), ('state', 'not in', ['cancelled', 'expired'])]):
+            raise ValidationError('Review existing reservations before changing opening hours.')
 
     def write(self, vals):
         (self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', [])))._lock()
+        self._guard_bookings(self.location_id.ids + ([vals['location_id']] if vals.get('location_id') else []))
         return super().write(vals)
 
     @api.constrains('location_id', 'weekday', 'opening_minute', 'closing_minute', 'capacity_override', 'active')
@@ -118,8 +130,10 @@ class Closure(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))._lock()
+        self.env['gt.pickup.schedule']._guard_bookings([v['location_id'] for v in vals_list])
         return super().create(vals_list)
 
     def write(self, vals):
         (self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', [])))._lock()
+        self.env['gt.pickup.schedule']._guard_bookings(self.location_id.ids + ([vals['location_id']] if vals.get('location_id') else []))
         return super().write(vals)

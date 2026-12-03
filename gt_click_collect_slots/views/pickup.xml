@@ -1,0 +1,21 @@
+<odoo>
+<record id="view_location_list" model="ir.ui.view"><field name="name">gt.pickup.location.list</field><field name="model">gt.pickup.location</field><field name="arch" type="xml"><list><field name="name"/><field name="warehouse_id"/><field name="timezone"/><field name="capacity"/><field name="active"/></list></field></record>
+<record id="action_location" model="ir.actions.act_window"><field name="name">Pickup Location</field><field name="res_model">gt.pickup.location</field><field name="view_mode">list,form</field></record>
+<record id="view_schedule_list" model="ir.ui.view"><field name="name">gt.pickup.schedule.list</field><field name="model">gt.pickup.schedule</field><field name="arch" type="xml"><list><field name="location_id"/><field name="weekday"/><field name="opening_minute"/><field name="closing_minute"/><field name="capacity_override"/></list></field></record>
+<record id="action_schedule" model="ir.actions.act_window"><field name="name">Pickup Schedule</field><field name="res_model">gt.pickup.schedule</field><field name="view_mode">list,form</field></record>
+<record id="view_closure_list" model="ir.ui.view"><field name="name">gt.pickup.closure.list</field><field name="model">gt.pickup.closure</field><field name="arch" type="xml"><list><field name="location_id"/><field name="date_from"/><field name="date_to"/><field name="partial"/><field name="reason"/></list></field></record>
+<record id="action_closure" model="ir.actions.act_window"><field name="name">Pickup Closure</field><field name="res_model">gt.pickup.closure</field><field name="view_mode">list,form</field></record>
+<record id="view_slot_list" model="ir.ui.view"><field name="name">gt.pickup.slot.list</field><field name="model">gt.pickup.slot</field><field name="arch" type="xml"><list create="false" edit="false" delete="false"><field name="location_id"/><field name="start_datetime"/><field name="end_datetime"/><field name="capacity"/><field name="held_count"/><field name="committed_count"/><field name="available_capacity"/></list></field></record>
+<record id="action_slot" model="ir.actions.act_window"><field name="name">Pickup Slot</field><field name="res_model">gt.pickup.slot</field><field name="view_mode">list,form</field></record>
+<record id="view_booking_list" model="ir.ui.view"><field name="name">gt.pickup.booking.list</field><field name="model">gt.pickup.booking</field><field name="arch" type="xml"><list create="false" edit="false" delete="false"><field name="name"/><field name="sale_order_id"/><field name="slot_id"/><field name="partner_id"/><field name="state"/><field name="hold_expiry"/><field name="exception"/></list></field></record>
+<record id="action_booking" model="ir.actions.act_window"><field name="name">Pickup Booking</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field></record>
+<record id="view_event_list" model="ir.ui.view"><field name="name">gt.pickup.event.list</field><field name="model">gt.pickup.event</field><field name="arch" type="xml"><list create="false" edit="false" delete="false"><field name="timestamp"/><field name="actor_id"/><field name="event_type"/><field name="previous_state"/><field name="new_state"/></list></field></record>
+<record id="action_event" model="ir.actions.act_window"><field name="name">Pickup Event</field><field name="res_model">gt.pickup.event</field><field name="view_mode">list,form</field></record>
+<menuitem id="menu_root" name="Click &amp; Collect" groups="group_operator"/><menuitem id="menu_operations" name="Operations" parent="menu_root"/><menuitem id="menu_config" name="Configuration" parent="menu_root" groups="group_manager"/>
+<menuitem id="menu_location" name="Pickup Location" parent="menu_config" action="action_location"/>
+<menuitem id="menu_schedule" name="Pickup Schedule" parent="menu_config" action="action_schedule"/>
+<menuitem id="menu_closure" name="Pickup Closure" parent="menu_config" action="action_closure"/>
+<menuitem id="menu_slot" name="Pickup Slot" parent="menu_operations" action="action_slot"/>
+<menuitem id="menu_booking" name="Pickup Booking" parent="menu_operations" action="action_booking"/>
+<menuitem id="menu_event" name="Pickup Event" parent="menu_operations" action="action_event"/>
+</odoo>

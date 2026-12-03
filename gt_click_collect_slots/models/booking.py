@@ -145,7 +145,7 @@ class Booking(models.Model):
             raise ValidationError('Order company or warehouse does not match the slot.')
         if order.carrier_id.delivery_type != 'in_store' or order.warehouse_id not in order.carrier_id.warehouse_ids:
             raise ValidationError('An eligible native pickup order is required.')
-        if order.partner_shipping_id.pickup_location_data.get('id') != location.warehouse_id.id:
+        if (order.partner_shipping_id.pickup_location_data or {}).get('id') != location.warehouse_id.id:
             raise ValidationError('Native pickup selection does not match.')
         if order.state not in (('sale',) if confirmation else ('draft', 'sent', 'sale')):
             raise ValidationError('Order state is not eligible.')
@@ -202,7 +202,7 @@ class Booking(models.Model):
         self.slot_id._lock()
 
     def _event(self, kind, previous, new, old_slot=None, reason=None):
-        self.env['gt.pickup.event']._append({'company_id': self.company_id.id, 'booking_id': self.id, 'event_type': kind, 'previous_state': previous, 'new_state': new, 'previous_slot_id': (old_slot or self.slot_id).id, 'new_slot_id': self.slot_id.id, 'details': (reason or '')[:500]})
+        self.env['gt.pickup.event']._append({'company_id': self.company_id.id, 'location_id': self.location_id.id, 'booking_id': self.id, 'event_type': kind, 'previous_state': previous, 'new_state': new, 'previous_slot_id': (old_slot or self.slot_id).id, 'new_slot_id': self.slot_id.id, 'details': (reason or '')[:500]})
 
     def _confirm(self):
         self._locked()
@@ -224,6 +224,40 @@ class Booking(models.Model):
         previous = self.state
         super(Booking, self).write({'state': 'cancelled', 'cancelled_datetime': fields.Datetime.now(), 'cancellation_reason': reason[:500]})
         self._event('cancelled', previous, 'cancelled', reason=reason)
+
+    def _reschedule(self, destination):
+        self.ensure_one()
+        if destination.location_id != self.location_id:
+            raise ValidationError('Rescheduling must retain the warehouse policy.')
+        # All mutations take the location mutex first; both slots then lock by id.
+        self.location_id._lock()
+        (self.slot_id | destination)._lock()
+        self._locked()
+        if self.slot_id == destination:
+            return self
+        now = fields.Datetime.now()
+        if self.state not in ('held', 'booked') or (self.state == 'held' and self.hold_expiry <= now):
+            raise ValidationError('Reservation cannot be rescheduled.')
+        if now >= self.slot_id.start_datetime-timedelta(minutes=self.location_id.cutoff_minutes):
+            raise ValidationError('Rescheduling cutoff has passed.')
+        self._validate(self.sale_order_id, destination, confirmation=self.state == 'booked')
+        destination._counts()
+        if not destination.available_capacity:
+            raise ValidationError('Destination is full.')
+        previous = self.slot_id
+        super(Booking, self).write({'slot_id': destination.id})
+        self._event('rescheduled', self.state, self.state, old_slot=previous)
+        return self
+
+    def _extend_hold(self):
+        self._locked()
+        now = fields.Datetime.now()
+        if self.state != 'held' or self.hold_expiry <= now:
+            raise ValidationError('Only live holds may be extended.')
+        expiry = min(now+timedelta(minutes=self.location_id.hold_minutes), self.hold_started+timedelta(minutes=60))
+        if expiry > self.hold_expiry:
+            super(Booking, self).write({'hold_expiry': expiry})
+            self._event('hold_extended', 'held', 'held')
 
     def _expire_locked(self):
         if self.state == 'held' and self.hold_expiry <= fields.Datetime.now():

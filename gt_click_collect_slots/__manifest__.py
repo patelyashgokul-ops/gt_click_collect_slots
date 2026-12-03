@@ -8,7 +8,7 @@
     'category': 'Website/eCommerce',
     'depends': ['website_sale_collect', 'website_sale_stock', 'website_sale',
                 'sale_stock', 'stock', 'delivery', 'payment', 'mail', 'portal', 'web'],
-    'data': ['security/security.xml', 'security/ir.model.access.csv'],
+    'data': ['security/security.xml', 'security/ir.model.access.csv', 'data/cron.xml', 'views/pickup.xml'],
     'installable': True,
     'application': True,
     'auto_install': False,
