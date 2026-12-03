@@ -237,6 +237,10 @@ class Booking(models.Model):
         """Private service. Expected rejections RETURN so attempt writes survive RPC."""
         self._op_authorize()
         self._op_lock()
+        if self.state == 'collected':
+            return 'This order has already been collected. Review the recorded collection history.'
+        if self.state in ('cancelled', 'no_show'):
+            return 'This booking is cancelled or marked no-show and cannot be collected.'
         if self.state != 'ready':
             return 'This booking is not available for collection. Review its current status.'
         if not self._recheck() or not self._checks_valid() or self._commitment_error():
