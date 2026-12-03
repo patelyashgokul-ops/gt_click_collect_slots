@@ -1,7 +1,10 @@
 {
     'name': 'Click & Collect Slots',
     'author': 'Golok Technology',
-    'version': '20.0.5.0.0',
+    'version': '20.0.6.0.0',
+    'summary': 'Capacity-based pickup scheduling, order preparation and secure OTP collection.',
+    'support': 'patelyash.gokul@gmail.com',
+    'images': ['static/description/banner.png'],
     'license': 'OPL-1',
     'price': 129.0,
     'currency': 'USD',
