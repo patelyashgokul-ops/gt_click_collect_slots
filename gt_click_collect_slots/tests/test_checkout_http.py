@@ -61,7 +61,7 @@ class TestCheckoutHttp(HttpCase):
         method = provider._get_pm_from_code('pay_on_site')
         response = self.url_open('/shop/payment/transaction/%s' % self.order.id, json={
             'jsonrpc': '2.0', 'method': 'call', 'params': {'access_token': token, 'provider_id': provider.id,
-                'payment_method_id': method.id, 'flow': 'redirect', 'tokenization_requested': False,
+                'payment_method_id': method.id, 'token_id': None, 'flow': 'redirect', 'tokenization_requested': False,
                 'landing_route': '/shop/payment/validate'}, 'id': 1,
         })
         data = response.json()
@@ -102,7 +102,7 @@ class TestCheckoutHttp(HttpCase):
         response = self.url_open('/shop/payment/transaction/%s' % self.order.id, json={
             'jsonrpc': '2.0', 'method': 'call', 'params': {
                 'access_token': self.order._portal_ensure_token(), 'provider_id': provider.id,
-                'payment_method_id': method.id, 'flow': 'redirect', 'tokenization_requested': False,
+                'payment_method_id': method.id, 'token_id': None, 'flow': 'redirect', 'tokenization_requested': False,
                 'landing_route': '/shop/payment/validate'}, 'id': 1,
         }, timeout=60)
         data = response.json()

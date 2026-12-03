@@ -18,6 +18,8 @@ class SaleOrder(models.Model):
         if identity.intersection(vals):
             for order in self.sorted('id'):
                 changed = any(key in vals and vals[key] != order[key].id for key in identity)
+                if changed and order._gt_is_identity_refresh():
+                    continue
                 if changed and order.website_id and order.state in ('draft', 'sent'):
                     holds = self.env['gt.pickup.booking'].sudo().search([
                         ('sale_order_id', '=', order.id), ('state', '=', 'held'),

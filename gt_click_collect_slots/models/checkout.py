@@ -9,6 +9,7 @@ from .utils import safe_reason
 # An RPC context cannot manufacture this object. Only the private native payment
 # adapter supplies it; do not replace this with a client-settable boolean.
 _PAYMENT_COMMIT = object()
+_DELIVERY_REFRESH = object()
 
 
 class Website(models.Model):
@@ -192,7 +193,18 @@ class Order(models.Model):
     def _set_delivery_method(self, delivery_method, rate=None):
         if delivery_method != self.carrier_id:
             self._gt_release_cart('Native delivery method changed')
+        elif self.env.context.get('keep_pickup_location') and self.state in ('draft', 'sent'):
+            # Native price refresh unlinks the delivery line, transiently clearing
+            # carrier_id, then recreates the same carrier. Preserve identity only
+            # within this private operation and validate its completed result.
+            result = super(Order, self.with_context(_gt_delivery_refresh=_DELIVERY_REFRESH))._set_delivery_method(delivery_method, rate=rate)
+            for hold in self._gt_bookings().filtered(lambda b: b.state == 'held'):
+                hold._revalidate()
+            return result
         return super()._set_delivery_method(delivery_method, rate=rate)
+
+    def _gt_is_identity_refresh(self):
+        return self.env.context.get('_gt_delivery_refresh') is _DELIVERY_REFRESH and self.state in ('draft', 'sent')
 
     def set_pickup_location(self, pickup_location_data):
         self._gt_release_cart('Native pickup store selection changed')
