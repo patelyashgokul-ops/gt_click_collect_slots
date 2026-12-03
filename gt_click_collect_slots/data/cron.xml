@@ -1,4 +1,10 @@
-<odoo><data noupdate="1"><record id="sequence_booking" model="ir.sequence"><field name="name">Pickup booking</field><field name="code">gt.pickup.booking</field><field name="prefix">PUP/</field><field name="padding">8</field></record>
-<record id="cron_generate" model="ir.cron"><field name="name">Pickup: generate</field><field name="model_id" ref="model_gt_pickup_slot"/><field name="state">code</field><field name="code">model._cron_generate()</field><field name="interval_number">60</field><field name="interval_type">minutes</field></record>
-<record id="cron_expire" model="ir.cron"><field name="name">Pickup: expire</field><field name="model_id" ref="model_gt_pickup_booking"/><field name="state">code</field><field name="code">model._cron_expire()</field><field name="interval_number">5</field><field name="interval_type">minutes</field></record>
-</data></odoo>
+﻿<odoo>
+  <record id="sequence_booking" model="ir.sequence">
+    <field name="name">Pickup booking</field><field name="code">gt.pickup.booking</field>
+    <field name="company_id" eval="False"/><field name="prefix">PUP/</field><field name="padding">8</field>
+  </record>
+  <data noupdate="1">
+    <record id="cron_generate" model="ir.cron"><field name="name">Pickup: generate</field><field name="model_id" ref="model_gt_pickup_slot"/><field name="user_id" ref="base.user_root"/><field name="state">code</field><field name="code">model._cron_generate()</field><field name="interval_number">15</field><field name="interval_type">minutes</field></record>
+    <record id="cron_expire" model="ir.cron"><field name="name">Pickup: expire</field><field name="model_id" ref="model_gt_pickup_booking"/><field name="user_id" ref="base.user_root"/><field name="state">code</field><field name="code">model._cron_expire()</field><field name="interval_number">5</field><field name="interval_type">minutes</field></record>
+  </data>
+</odoo>

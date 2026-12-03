@@ -332,7 +332,8 @@ class Booking(models.Model):
         if not slot.available_capacity:
             raise ValidationError('Pickup slot is full.')
         now = fields.Datetime.now()
-        reference = self.env['ir.sequence'].sudo().next_by_code('gt.pickup.booking')
+        # One explicit shared sequence keeps references unique across companies.
+        reference = self.env.ref('gt_click_collect_slots.sequence_booking').sudo()._next()
         booking = super(Booking, self.sudo()).create({'name': reference, 'location_id': slot.location_id.id, 'slot_id': slot.id, 'sale_order_id': order.id, 'state': 'held', 'hold_started': now, 'hold_expiry': min(slot.start_datetime, now+timedelta(minutes=slot.location_id.hold_minutes))})
         booking._event('hold_created', '', 'held')
         return booking.with_env(self.env)

@@ -20,7 +20,7 @@ class PickupFixtures:
 
     def warehouse(self, company=None, code='TCC', name='Pickup test warehouse'):
         company = company or self.env.company
-        return self.env['stock.warehouse'].with_company(company).create({'name': name, 'code': code, 'company_id': company.id})
+        return self.env['stock.warehouse'].with_company(company).create({'name': name + ' ' + code, 'code': code, 'company_id': company.id})
 
     def location(self, warehouse, **values):
         return self.env['gt.pickup.location'].with_company(warehouse.company_id).create(dict({
