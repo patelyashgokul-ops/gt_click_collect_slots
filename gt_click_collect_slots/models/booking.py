@@ -13,6 +13,18 @@ class SaleOrder(models.Model):
     _inherit = 'sale.order'
     gt_pickup_revision = fields.Integer(readonly=True, copy=False)
 
+    def write(self, vals):
+        identity = {'company_id', 'warehouse_id', 'carrier_id', 'partner_id', 'partner_shipping_id', 'website_id'}
+        if identity.intersection(vals):
+            for order in self.sorted('id'):
+                changed = any(key in vals and vals[key] != order[key].id for key in identity)
+                if changed and self.env['gt.pickup.booking'].sudo().search_count([
+                    ('sale_order_id', '=', order.id), '|', ('state', 'in', COMMITTED),
+                    '&', ('state', '=', 'held'), ('hold_expiry', '>', fields.Datetime.now()),
+                ]):
+                    raise ValidationError('Cancel the pickup reservation before changing the order pickup identity.')
+        return super().write(vals)
+
 
 class Slot(models.Model):
     _name = 'gt.pickup.slot'
@@ -354,7 +366,7 @@ class Booking(models.Model):
         self._event('cancelled', previous, 'cancelled', reason=reason)
         return self
 
-    def _reschedule(self, destination):
+    def _reschedule(self, destination, reason=None):
         self._locked(destination)
         now = fields.Datetime.now()
         if self.state not in ('held', 'booked') or self.state == 'held' and self.hold_expiry <= now:
@@ -369,7 +381,7 @@ class Booking(models.Model):
             raise ValidationError('Destination is full.')
         previous = self.slot_id
         super(Booking, self.sudo()).write({'slot_id': destination.id})
-        self._event('rescheduled', self.state, self.state, old_slot=previous)
+        self._event('rescheduled', self.state, self.state, old_slot=previous, reason=reason)
         return self
 
     def _extend_hold(self):

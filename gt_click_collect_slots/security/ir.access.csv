@@ -18,3 +18,4 @@ event_company,event company boundary,gt.pickup.event,,crud,"[('company_id', 'in'
 event_operator,event operator,gt.pickup.event,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 event_manager,event manager,gt.pickup.event,group_manager,r,
 manage_manager,Manage pickup reservation,gt.pickup.manage,group_manager,crud,
+manage_company,Manage pickup company boundary,gt.pickup.manage,,crud,"[('booking_id.company_id', 'in', company_ids)]"

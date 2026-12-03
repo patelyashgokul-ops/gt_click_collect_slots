@@ -26,7 +26,7 @@ class PickupManage(models.TransientModel):
         if self.operation == 'reschedule':
             if not self.destination_id or not self.reason.strip():
                 raise ValidationError('Choose a destination slot and give a reason.')
-            booking._reschedule(self.destination_id)
+            booking._reschedule(self.destination_id, reason=self.reason)
         elif self.operation == 'cancel':
             booking._cancel(self.reason)
         elif self.operation == 'resolve':

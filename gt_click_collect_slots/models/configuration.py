@@ -33,10 +33,11 @@ class Location(models.Model):
     manager_id = fields.Many2one('res.users', string='Responsible pickup manager')
     schedule_ids = fields.One2many('gt.pickup.schedule', 'location_id')
     closure_ids = fields.One2many('gt.pickup.closure', 'location_id')
-    revision = fields.Integer(default=0, readonly=True)
+    revision = fields.Integer(default=0, readonly=True, copy=False)
     generated_at = fields.Datetime(default='1970-01-01 00:00:00', readonly=True, copy=False)
     slot_count = fields.Integer(compute='_compute_counts')
     booking_count = fields.Integer(compute='_compute_counts')
+    event_ids = fields.One2many('gt.pickup.event', 'location_id', readonly=True)
 
     def init(self):
         self.env.cr.execute('CREATE UNIQUE INDEX IF NOT EXISTS gt_pickup_policy_active_unique ON gt_pickup_location(company_id, warehouse_id) WHERE active')
