@@ -39,6 +39,22 @@ class Warehouse(models.Model):
         help='Keeps scheduling mandatory even if the policy is missing or archived.')
 
 
+class Location(models.Model):
+    _inherit = 'gt.pickup.location'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records.warehouse_id.sudo().gt_slots_managed = True
+        return records
+
+    def init(self):
+        super().init()
+        # Preserve explicit scheduling scope for Phase 1 policies on upgrade.
+        self.env.cr.execute('''UPDATE stock_warehouse SET gt_slots_managed=true
+            WHERE id IN (SELECT warehouse_id FROM gt_pickup_location)''')
+
+
 class Order(models.Model):
     _inherit = 'sale.order'
 

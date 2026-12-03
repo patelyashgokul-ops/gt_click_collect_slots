@@ -108,7 +108,7 @@ class TestCheckout(PickupCase):
 
     def test_t54_store_change(self):
         booking = self.reserve()
-        self.order.set_pickup_location(None)
+        self.order.set_pickup_location('{}')
         self.assertEqual(booking.state, 'cancelled')
 
     def test_t55_empty_cart(self):
@@ -234,7 +234,10 @@ class TestCheckout(PickupCase):
         self.assertFalse(self.order._gt_bookings())
 
     def test_t93_unmanaged(self):
-        self.location.active = False
+        warehouse = self.factory.warehouse(code='UNMG')
+        self.order.carrier_id.warehouse_ids |= warehouse
+        self.order.partner_shipping_id.pickup_location_data = {'id': warehouse.id}
+        self.order.warehouse_id = warehouse
         self.assertFalse(self.order._gt_requires_slot())
         self.order.action_confirm()
         self.assertFalse(self.order._gt_bookings())
