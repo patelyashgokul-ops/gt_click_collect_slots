@@ -271,7 +271,8 @@ class TestPreparation(PickupCase):
 
     def test_t137_wizard_blocked(self):
         self.ready()
-        wizard = self.env['stock.backorder.confirmation'].create({'pick_ids': [(6, 0, self.order.picking_ids.ids)]})
+        wizard = self.env['stock.backorder.confirmation'].with_context(
+            button_validate_picking_ids=self.order.picking_ids.ids).create({'pick_ids': [(6, 0, self.order.picking_ids.ids)]})
         with self.assertRaises(ValidationError), self.cr.savepoint(): wizard.process()
 
     def test_t138_batch_blocked(self):

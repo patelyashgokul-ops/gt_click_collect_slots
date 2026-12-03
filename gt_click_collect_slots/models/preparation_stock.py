@@ -156,7 +156,13 @@ class MoveLine(models.Model):
         if sensitive.intersection(vals):
             self.move_id._gt_orders()._gt_before_stock_change('Reservation, tracking or package changed; recheck preparation.')
         if vals.get('move_id') and any(o._gt_managed_lifecycle() for o in self.move_id._gt_orders()):
-            raise ValidationError('Managed pickup reservation lines cannot be moved to unrelated operations.')
+            target = self.env['stock.move'].browse(vals['move_id'])
+            for move in self.move_id:
+                if (not target.exists() or not move.sale_line_id or target.sale_line_id != move.sale_line_id
+                        or target.company_id != move.company_id or target.product_id != move.product_id
+                        or target.location_id != move.location_id or target.location_dest_id != move.location_dest_id
+                        or target.picking_type_id != move.picking_type_id or target.state in ('done', 'cancel')):
+                    raise ValidationError('Managed pickup reservation lines cannot be moved to unrelated operations.')
         return super().write(vals)
 
     def unlink(self):

@@ -504,7 +504,6 @@ class Booking(models.Model):
             raise ValidationError('Only a ready order can enter customer no-show review.')
         if not self._recheck() or not self._checks_valid():
             return False
-        self._compute_timing()
         if not self.no_show_review:
             raise ValidationError('No-show review requires on-time readiness and expiry of the store grace period.')
         self._op_write({'state': 'no_show', 'no_show_at': fields.Datetime.now(),
@@ -630,7 +629,6 @@ class Booking(models.Model):
             if b.state not in ('booked', 'preparing', 'ready'):
                 continue
             b._recheck()
-            b._compute_timing()
             timing = ('No-show review required' if b.no_show_review else
                 'Customer pickup overdue' if b.pickup_overdue else 'Preparation overdue: retailer delay' if b.preparation_overdue else False)
             if timing != (b.timing_issue or False):
