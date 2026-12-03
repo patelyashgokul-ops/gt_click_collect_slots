@@ -133,9 +133,9 @@ class TestCheckoutPayment(PickupCase):
         self.assertEqual(self.booking.state, 'held')
 
     def test_t86_manager_resolution(self):
-        self.late_full()
         manager = self.factory.user(login='gt_resolution_manager', manager=True, sales=True)
         self.location.manager_id = manager
+        self.late_full()
         wizard = self.env['gt.pickup.manage'].with_user(manager).create({
             'booking_id': self.booking.id, 'operation': 'assign', 'destination_id': self.slots[5].id,
             'reason': 'Customer agreed to next available time',
@@ -149,9 +149,9 @@ class TestCheckoutPayment(PickupCase):
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
 
     def test_t87_no_manager_capacity_override(self):
-        self.late_full()
         manager = self.factory.user(login='gt_capacity_manager', manager=True, sales=True)
         self.location.manager_id = manager
+        self.late_full()
         with self.assertRaises(ValidationError): self.booking.with_user(manager)._manager_assign(self.slot, 'Manager cannot overbook')
         self.assertTrue(self.order.gt_pickup_exception)
 

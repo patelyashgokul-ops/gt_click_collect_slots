@@ -342,6 +342,8 @@ class Booking(models.Model):
         if not self.location_id.allow_operator_claim:
             raise AccessError('Operator claims are disabled for this store.')
         self._op_lock()
+        if self.state not in ('booked', 'preparing', 'ready'):
+            raise ValidationError('Only confirmed active bookings can be claimed.')
         if self.assigned_user_id == self.env.user:
             return True
         if self.assigned_user_id:
@@ -372,12 +374,12 @@ class Booking(models.Model):
     def action_start_preparation(self):
         self._op_authorize(responsible=True)
         self._op_lock()
+        if reason := self._commitment_error():
+            raise ValidationError(reason)
         if self.state == 'preparing':
             return True
         if self.state != 'booked' or not self.assigned_user_id or not self.assigned_user_id.active:
             raise ValidationError('Assign an active employee to a confirmed booking first.')
-        if reason := self._commitment_error():
-            raise ValidationError(reason)
         rows, upstream, final, errors = self._stock_evidence()
         # Missing/unsupported stock is visible and persistent; the action returns normally.
         if not rows or not final or any('Unsupported' in e or 'Missing native' in e or 'Unexpected' in e for e in errors):
