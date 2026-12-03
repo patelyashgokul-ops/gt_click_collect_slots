@@ -295,6 +295,18 @@ class TestExtendedFoundation(PickupCase):
         self.assertTrue(result.get('messages'))
         self.assertFalse(self.env['gt.pickup.booking'].search([('name', '=', 'IMPORTED-BYPASS')]))
 
+    def test_overdue_is_separate_from_lifecycle(self):
+        order, slots = self._order_and_slots()
+        booking = self.env['gt.pickup.booking']._hold(order, slots[0])
+        order.action_confirm()
+        booking._confirm()
+        with at_time(booking.end_datetime+timedelta(minutes=self.location.grace_minutes, seconds=1)):
+            self.assertTrue(booking.overdue)
+            self.assertEqual(booking.state, 'booked')
+            self.assertEqual(order.state, 'sale')
+            booking._cancel('Manager resolved overdue reservation')
+            self.assertFalse(booking.overdue)
+
     def test_full_standard_nonpickup_confirmation(self):
         partner = self.env['res.partner'].create({'name': 'Standard sale customer'})
         product = self.env['product.product'].create({'name': 'Unrelated service', 'type': 'service'})

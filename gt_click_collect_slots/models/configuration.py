@@ -105,6 +105,8 @@ class Location(models.Model):
             raise AccessError('Scheduling service metadata cannot be supplied manually.')
         with self.env.cr.savepoint():
             self._lock()
+            if 'company_id' in vals and any(vals['company_id'] != r.company_id.id for r in self):
+                raise ValidationError('A pickup policy cannot move between companies; create a new policy to preserve audit history.')
             availability_fields = {'slot_minutes', 'capacity', 'preparation_minutes', 'horizon_days', 'hold_minutes', 'cutoff_minutes', 'grace_minutes', 'timezone', 'active'}
             before = {r.id: {key: r[key] for key in availability_fields.intersection(vals)} for r in self}
             identity = {'warehouse_id', 'company_id', 'timezone', 'website_ids'}
