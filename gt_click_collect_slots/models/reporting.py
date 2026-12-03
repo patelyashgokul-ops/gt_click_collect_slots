@@ -146,8 +146,11 @@ class Dashboard(models.AbstractModel):
                 start = today-timedelta(days=int(period[:-4])-1)
             elif period == 'custom':
                 start, end = self._dates(filters)
-            utc_start = self._midnight(tz, start)
-            utc_end = self._midnight(tz, end+timedelta(days=1))
+            try:
+                utc_start = self._midnight(tz, start)
+                utc_end = self._midnight(tz, end+timedelta(days=1))
+            except (OverflowError, ValueError):
+                raise ValidationError(self.env._('These dates are outside the supported reporting calendar.')) from None
             ranges.append((loc, start, end, utc_start, utc_end))
         if period == 'custom':
             self._dates(filters)  # Validate even when there are no authorized stores.

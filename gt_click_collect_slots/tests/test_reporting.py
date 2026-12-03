@@ -71,6 +71,8 @@ class TestReporting(PickupCase):
                         {'date_from': '2020-01-01', 'date_to': '2030-01-07'}, {}):
             with self.subTest(filters=filters), self.assertRaises(ValidationError):
                 self.data(period='custom', **filters)
+        with self.assertRaises(ValidationError):
+            self.data(period='custom', date_from='9999-12-31', date_to='9999-12-31')
         self.assertEqual(len(self.data(period='custom', date_from='2030-01-01', date_to='2030-01-07')['trends']), 7)
         for filters in ({'domain': []}, {'period': 'invalid'}, {'location_id': '1'}, {'company_id': True}):
             with self.assertRaises(ValidationError):
