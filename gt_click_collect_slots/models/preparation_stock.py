@@ -1,0 +1,177 @@
+"""Narrow native inventory hooks; no RPC/context capability can authorize collection."""
+from odoo import api, models
+from odoo.exceptions import AccessError, ValidationError
+
+
+class Order(models.Model):
+    _inherit = 'sale.order'
+
+    def _gt_managed_lifecycle(self):
+        self.ensure_one()
+        # Explicit opt-in history only: never retrospectively enroll native pickup orders.
+        return self.gt_pickup_managed or bool(self._gt_bookings())
+
+    def _gt_before_stock_change(self, reason):
+        for order in self.sorted('id'):
+            if not order._gt_managed_lifecycle():
+                continue
+            service = self.env['gt.pickup.booking'].sudo().with_company(order.company_id)
+            service._order_lock(order.sudo())
+            for booking in order._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready')).sorted('id'):
+                booking._op_lock()
+                booking._invalidate_preparation(reason)
+
+    def _gt_handover_guard(self):
+        for order in self:
+            if order._gt_managed_lifecycle():
+                self.env['gt.pickup.booking'].sudo()._order_lock(order.sudo())
+                # Phase 4 must replace this fail-closed service with an atomic,
+                # private, authenticated full-order collection implementation.
+                raise ValidationError('Secure collection authorization is required. Customer handover is unavailable until Phase 4.')
+
+    def _action_cancel(self):
+        for order in self.sorted('id'):
+            for booking in order._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready', 'no_show')):
+                booking._cancel('Native sale order cancellation')
+        return super()._action_cancel()
+
+    def write(self, vals):
+        if {'state', 'warehouse_id', 'company_id', 'carrier_id', 'partner_shipping_id'}.intersection(vals):
+            if vals.get('state') == 'cancel' and any(o._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready')) for o in self):
+                # Native _action_cancel already transitions bookings. Direct write must not strand them.
+                raise ValidationError('Use native sale order cancellation for managed pickup orders.')
+            self._gt_before_stock_change('Native sale order identity or state changed; recheck preparation.')
+        return super().write(vals)
+
+
+class SaleLine(models.Model):
+    _inherit = 'sale.order.line'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        orders = self.env['sale.order'].browse(sorted({v['order_id'] for v in vals_list if v.get('order_id')}))
+        orders._gt_before_stock_change('Sale products changed; repeat physical preparation checks.')
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if {'product_id', 'product_uom_qty', 'product_uom_id', 'route_ids', 'order_id', 'is_delivery'}.intersection(vals):
+            if 'order_id' in vals and any(o._gt_managed_lifecycle() for o in self.order_id):
+                raise ValidationError('Managed pickup sale lines cannot be transferred to another order.')
+            self.order_id._gt_before_stock_change('Sale products or quantities changed; repeat preparation checks.')
+        return super().write(vals)
+
+    def unlink(self):
+        self.order_id._gt_before_stock_change('Sale products removed; repeat preparation checks.')
+        return super().unlink()
+
+
+class Move(models.Model):
+    _inherit = 'stock.move'
+
+    def _gt_orders(self):
+        # Ancestors can lack sale_line_id. Native rollup includes descendants.
+        moves = self.sudo()
+        linked = moves | self.browse(moves._rollup_move_dests())
+        return (linked.sale_line_id.order_id | moves.picking_id.sale_id | moves.reference_ids.sale_ids).sudo()
+
+    def _gt_guard_final(self):
+        self.sudo().filtered(lambda m: m.location_dest_id.usage == 'customer'
+            and m.location_id.usage != 'customer' and not m.origin_returned_move_id)._gt_orders()._gt_handover_guard()
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Creation and linking share the sale-order mutex before native reservations.
+        lines = self.env['sale.order.line'].sudo().browse([v['sale_line_id'] for v in vals_list if v.get('sale_line_id')])
+        pickings = self.env['stock.picking'].sudo().browse([v['picking_id'] for v in vals_list if v.get('picking_id')])
+        (lines.order_id | pickings.sale_id)._gt_before_stock_change('Native stock operations changed; recheck preparation.')
+        result = super().create(vals_list)
+        # Rollback any attempt to import completed final moves, including side effects.
+        result.filtered(lambda m: m.state == 'done')._gt_guard_final()
+        return result
+
+    def write(self, vals):
+        if vals.get('state') == 'done':
+            self.filtered(lambda m: m.state != 'done')._gt_guard_final()
+        protected = {'sale_line_id', 'picking_id', 'reference_ids'}
+        if protected.intersection(vals) and any(o._gt_managed_lifecycle() for o in self._gt_orders()):
+            # Moving between pickings is native backorder behavior; keep the sale link immutable.
+            if 'sale_line_id' in vals and any(m.sale_line_id.id != vals['sale_line_id'] for m in self):
+                raise ValidationError('Managed pickup stock sale-line links cannot be detached or replaced.')
+        sensitive = {'state', 'product_id', 'product_uom_qty', 'uom_id', 'location_id', 'location_dest_id',
+            'move_orig_ids', 'move_dest_ids', 'sale_line_id', 'picking_id', 'quantity', 'move_line_ids'}
+        if sensitive.intersection(vals):
+            self._gt_orders()._gt_before_stock_change('Native stock preparation changed; repeat stock and physical checks.')
+        result = super().write(vals)
+        if vals.get('location_dest_id') or vals.get('location_id') or vals.get('sale_line_id'):
+            self.filtered(lambda m: m.state == 'done')._gt_guard_final()
+        return result
+
+    def unlink(self):
+        self._gt_orders()._gt_before_stock_change('Native stock operation removed; recheck preparation.')
+        return super().unlink()
+
+    def _action_done(self, cancel_backorder=False):
+        self.filtered(lambda m: m.state not in ('done', 'cancel'))._gt_guard_final()
+        return super()._action_done(cancel_backorder=cancel_backorder)
+
+
+class MoveLine(models.Model):
+    _inherit = 'stock.move.line'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        moves = self.env['stock.move'].sudo().browse([v['move_id'] for v in vals_list if v.get('move_id')])
+        moves._gt_orders()._gt_before_stock_change('Reservation or tracking changed; recheck preparation.')
+        result = super().create(vals_list)
+        result.filtered(lambda ml: ml.state == 'done').move_id._gt_guard_final()
+        return result
+
+    def write(self, vals):
+        # Direct move-line manipulation is native supported UI, so invalidate before mutation.
+        sensitive = {'quantity', 'uom_id', 'lot_id', 'lot_name', 'package_id', 'result_package_id',
+            'location_id', 'location_dest_id', 'move_id', 'product_id', 'owner_id', 'picked'}
+        if sensitive.intersection(vals):
+            self.move_id._gt_orders()._gt_before_stock_change('Reservation, tracking or package changed; recheck preparation.')
+        if vals.get('move_id') and any(o._gt_managed_lifecycle() for o in self.move_id._gt_orders()):
+            raise ValidationError('Managed pickup reservation lines cannot be moved to unrelated operations.')
+        return super().write(vals)
+
+    def unlink(self):
+        self.move_id._gt_orders()._gt_before_stock_change('Native stock unreserved; repeat preparation checks.')
+        return super().unlink()
+
+    def _action_done(self):
+        self.move_id._gt_guard_final()
+        # Direct move-line completion must also serialize internal preparation.
+        self.move_id._gt_orders()._gt_before_stock_change('Internal preparation operation completed; recheck stock.')
+        return super()._action_done()
+
+
+class Picking(models.Model):
+    _inherit = 'stock.picking'
+
+    def _gt_guard_final(self):
+        self.move_ids._gt_guard_final()
+        self.sudo().filtered(lambda p: p.location_dest_id.usage == 'customer'
+            and p.location_id.usage != 'customer').sale_id._gt_handover_guard()
+
+    def button_validate(self):
+        self.filtered(lambda p: p.state != 'done')._gt_guard_final()
+        return super().button_validate()
+
+    def _action_done(self):
+        self.filtered(lambda p: p.state != 'done')._gt_guard_final()
+        return super()._action_done()
+
+    def write(self, vals):
+        if vals.get('state') == 'done':
+            self.filtered(lambda p: p.state != 'done')._gt_guard_final()
+        if {'location_id', 'location_dest_id', 'picking_type_id', 'company_id'}.intersection(vals):
+            self.move_ids._gt_orders()._gt_before_stock_change('Warehouse operation identity changed; recheck stock.')
+        return super().write(vals)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records.filtered(lambda p: p.state == 'done')._gt_guard_final()
+        return records
