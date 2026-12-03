@@ -6,3 +6,5 @@ from . import preparation
 from . import collection
 from . import preparation_stock
 from . import notification
+from . import reporting
+from . import slot_report

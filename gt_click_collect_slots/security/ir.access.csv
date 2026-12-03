@@ -58,3 +58,5 @@ notification_company,Notification company boundary,gt.pickup.notification,,crud,
 notification_operator,Safe notification operator,gt.pickup.notification,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
 mail_pickup_private,Private pickup mail boundary,mail.mail,,crud,"[('gt_pickup_private','=',False)]"
 message_pickup_private,Private pickup message boundary,mail.message,,crud,"[('gt_pickup_private','=',False)]"
+slot_report_company,Slot report company boundary,gt.pickup.slot.report,,crud,"[('company_id','in',company_ids)]"
+slot_report_operator,Slot report location boundary,gt.pickup.slot.report,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"

@@ -1,0 +1,54 @@
+"""Live read-only slot analysis. Slot IDs and historical capacities are preserved."""
+from odoo import fields, models, tools
+from odoo.exceptions import AccessError
+
+
+class SlotReport(models.Model):
+    _name = 'gt.pickup.slot.report'
+    _description = 'Live pickup slot utilization'
+    _auto = False
+    _rec_name = 'slot_id'
+    _order = 'start_datetime, id'
+
+    slot_id = fields.Many2one('gt.pickup.slot', readonly=True)
+    location_id = fields.Many2one('gt.pickup.location', readonly=True)
+    company_id = fields.Many2one('res.company', readonly=True)
+    local_date = fields.Date(readonly=True)
+    start_datetime = fields.Datetime(readonly=True)
+    end_datetime = fields.Datetime(readonly=True)
+    capacity = fields.Integer(readonly=True)
+    held_count = fields.Integer(readonly=True)
+    committed_count = fields.Integer(readonly=True)
+    available_capacity = fields.Integer(readonly=True)
+    unavailable = fields.Boolean(readonly=True)
+    full = fields.Boolean(readonly=True)
+    integrity_issue = fields.Boolean(readonly=True)
+
+    def init(self):
+        tools.drop_view_if_exists(self.env.cr, self._table)
+        self.env.cr.execute('''CREATE VIEW gt_pickup_slot_report AS
+            WITH usage AS (
+                SELECT slot_id,
+                    count(*) FILTER (WHERE state='held' AND hold_expiry > timezone('UTC', statement_timestamp())) AS holds,
+                    count(*) FILTER (WHERE state IN ('booked','preparing','ready','collected','no_show')) AS committed
+                FROM gt_pickup_booking GROUP BY slot_id
+            )
+            SELECT s.id, s.id AS slot_id, s.location_id, s.company_id, s.local_date,
+                s.start_datetime, s.end_datetime,
+                CASE WHEN s.active THEN s.capacity ELSE 0 END AS capacity,
+                COALESCE(u.holds,0)::integer AS held_count, COALESCE(u.committed,0)::integer AS committed_count,
+                CASE WHEN s.active THEN s.capacity-COALESCE(u.holds,0)-COALESCE(u.committed,0) ELSE 0 END::integer AS available_capacity,
+                NOT s.active AS unavailable,
+                s.active AND COALESCE(u.holds,0)+COALESCE(u.committed,0)>=s.capacity AS full,
+                (s.capacity<=0 OR COALESCE(u.holds,0)+COALESCE(u.committed,0)>s.capacity
+                    OR (NOT s.active AND COALESCE(u.holds,0)+COALESCE(u.committed,0)>0)) AS integrity_issue
+            FROM gt_pickup_slot s LEFT JOIN usage u ON u.slot_id=s.id''')
+
+    def create(self, vals_list):
+        raise AccessError(self.env._('Slot reports are read only.'))
+
+    def write(self, values):
+        raise AccessError(self.env._('Slot reports are read only.'))
+
+    def unlink(self):
+        raise AccessError(self.env._('Slot reports are read only.'))
