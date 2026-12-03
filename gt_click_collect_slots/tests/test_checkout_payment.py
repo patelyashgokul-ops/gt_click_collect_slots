@@ -21,7 +21,7 @@ class TestCheckoutPayment(PickupCase):
         self.slots = self.env['gt.pickup.slot']._generate(self.location)
         self.slot = self.slots[4]
         self.booking = self.order._gt_select(self.slot.id)
-        self.provider = self.env['payment.provider'].create({'name': 'Isolated pickup provider', 'code': 'none', 'state': 'test', 'company_id': self.order.company_id.id})
+        self.provider = self.env['payment.provider'].create({'name': 'Isolated pickup provider', 'code': 'none', 'is_live': False, 'company_id': self.order.company_id.id})
         self.method = self.env['payment.method'].create({'name': 'Isolated pickup method', 'code': 'gt_test', 'provider_id': self.provider.id, 'active': True})
 
     def transaction(self, **values):
