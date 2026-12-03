@@ -230,6 +230,9 @@ class TestPreparation(PickupCase):
     def test_t130_unreserve_invalidates(self):
         b = self.ready()
         historical_ready = b.ready_datetime
+        quant = self.env['stock.quant'].search([('product_id', '=', self.line.product_id.id),
+            ('location_id', '=', b.warehouse_id.lot_stock_id.id)])
+        with self.assertRaises(AccessError): quant.write({'quantity': 0})
         self.line.move_ids._do_unreserve()
         self.assertEqual(b.state, 'preparing')
         self.assertEqual(b.ready_datetime, historical_ready)
@@ -400,6 +403,8 @@ class TestPreparation(PickupCase):
         company = self.factory.company()
         with self.assertRaises(AccessError):
             self.booking.with_user(self.employee).with_context(allowed_company_ids=[company.id]).action_recheck_stock()
+        with self.assertRaises(AccessError):
+            self.booking.with_user(self.manager).with_context(allowed_company_ids=[company.id]).action_recheck_stock()
 
     def test_t158_audit_immutable(self):
         b = self.ready()

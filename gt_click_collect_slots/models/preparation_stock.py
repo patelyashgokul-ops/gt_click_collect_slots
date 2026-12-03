@@ -209,6 +209,30 @@ class Picking(models.Model):
 class Quant(models.Model):
     _inherit = 'stock.quant'
 
+    def _gt_ready_reservations(self):
+        if not self:
+            return self.env['stock.move.line']
+        return self.env['stock.move.line'].sudo().search([
+            ('product_id', 'in', self.product_id.ids), ('location_id', 'in', self.location_id.ids),
+            ('state', 'in', ['assigned', 'partially_available']),
+            ('move_id.sale_line_id.order_id.gt_pickup_booking_ids.state', '=', 'ready')], limit=1)
+
+    def write(self, vals):
+        decreasing = self.filtered(lambda q: ('quantity' in vals and q.product_id.uom_id.compare(vals['quantity'], q.quantity) < 0)
+            or ('reserved_quantity' in vals and q.product_id.uom_id.compare(vals['reserved_quantity'], q.reserved_quantity) < 0))
+        if decreasing._gt_ready_reservations():
+            # Supported stock operations invalidate before touching quants.
+            # Reject uncoordinated low-level writes without acquiring order
+            # locks after the native quant lock (which would invert lock order).
+            raise AccessError('Use a native stock operation or inventory count to change stock reserved for a ready pickup.')
+        return super().write(vals)
+
+    def unlink(self):
+        if self.filtered(lambda q: not q.product_id.uom_id.is_zero(q.quantity)
+                or not q.product_id.uom_id.is_zero(q.reserved_quantity))._gt_ready_reservations():
+            raise AccessError('Stock backing a ready pickup cannot be deleted directly.')
+        return super().unlink()
+
     def _apply_inventory(self, date=None):
         reservations = self.env['stock.move.line'].sudo().search([
             ('product_id', 'in', self.product_id.ids), ('location_id', 'in', self.location_id.ids),

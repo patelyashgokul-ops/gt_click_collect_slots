@@ -164,7 +164,7 @@ class Booking(models.Model):
             return 'Committed capacity is inconsistent.'
         return False
 
-    def _stock_evidence(self):
+    def _stock_evidence(self, quant_records=None):
         """Live result in product UoM. Sum only final moves, never chain quantities."""
         self.ensure_one()
         order, warehouse = self.sale_order_id, self.warehouse_id
@@ -218,8 +218,9 @@ class Booking(models.Model):
                 errors.append('Unsupported mixed-order inventory operation; manager review required.')
         # One bounded read for the exact reservation dimensions. Native move lines
         # can exist even when an inventory adjustment makes their backing stock unsafe.
-        quants = self.env['stock.quant'].search([('company_id', '=', self.company_id.id),
-            ('product_id', 'in', lines.product_id.ids), ('location_id', 'in', finals.move_line_ids.location_id.ids)])
+        quants = quant_records if quant_records is not None else self.env['stock.quant'].search([
+            ('company_id', '=', self.company_id.id), ('product_id', 'in', lines.product_id.ids),
+            ('location_id', 'in', finals.move_line_ids.location_id.ids)])
         backing = {}
         for quant in quants:
             key = (quant.product_id.id, quant.location_id.id, quant.lot_id.id, quant.package_id.id, quant.owner_id.id)
@@ -299,8 +300,12 @@ class Booking(models.Model):
         return rows, upstream.picking_id, finals.picking_id, sorted(set(errors))
 
     def _compute_readiness(self):
+        # Batch the authoritative quant read across the visible list page.
+        moves = self.sale_order_id.order_line.move_ids.filtered(lambda m: m.location_dest_id.usage == 'customer')
+        quants = self.env['stock.quant'].search([('company_id', 'in', self.company_id.ids),
+            ('product_id', 'in', moves.product_id.ids), ('location_id', 'in', moves.move_line_ids.location_id.ids)])
         for b in self:
-            rows, upstream, final, errors = b._stock_evidence()
+            rows, upstream, final, errors = b._stock_evidence(quant_records=quants.filtered(lambda q: q.company_id == b.company_id))
             b.preparation_picking_ids, b.handover_picking_ids = upstream, final
             b.required_line_count = len(rows)
             b.shortage_line_count = sum(r['line'].product_id.uom_id.compare(r['missing'], 0) > 0 for r in rows)
@@ -679,6 +684,7 @@ class Check(models.Model):
         for booking in self.booking_id:
             rows, _up, _final, _errors = booking._stock_evidence()
             by_line = {r['line'].id: r for r in rows}
+            fingerprint = booking._fingerprint()
             for check in self.filtered(lambda c: c.booking_id == booking):
                 row = by_line.get(check.sale_line_id.id)
                 check.required_qty = row['required'] if row else 0
@@ -687,7 +693,7 @@ class Check(models.Model):
                 check.operation_ids = row['moves'].picking_id if row else False
                 check.status = ('Removed/nonphysical line' if not row else row['problem'] or
                     ('Waiting for stock' if check.uom_id.compare(row['missing'], 0) > 0 else
-                     'Prepared' if check.checked_at and check.evidence_hash == booking._fingerprint() else 'Physical check required'))
+                     'Prepared' if check.checked_at and check.evidence_hash == fingerprint else 'Physical check required'))
 
     @api.model_create_multi
     def create(self, vals_list):
