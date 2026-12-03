@@ -96,6 +96,7 @@ class Notification(models.Model):
             return False
         if self.credential_id:
             c = self.credential_id
+            c.invalidate_recordset()
             from .collection import verification_key
             import hashlib
             try:
@@ -256,12 +257,20 @@ class Mail(models.Model):
         # Native worker may hold an old list of queued mail IDs. Recheck while
         # holding the SAME order mutex as cancellation/regeneration/collection.
         events = self.env['gt.pickup.notification'].sudo().search([('mail_id', 'in', self.ids)])
+        managed_ids = set(events.mail_id.ids)
         for event in events.sorted(lambda e: (e.booking_id.sale_order_id.id, e.id)):
             event.booking_id.with_company(event.company_id)._op_lock()
             event.invalidate_recordset()
+            mail = event.mail_id
+            mail.invalidate_recordset()
             if not event._eligible():
                 event._cancel_mail()
                 event._update({'state': 'invalidated'})
-        eligible = self.filtered(lambda m: m.state == 'outgoing')
-        return super(Mail, eligible).send(auto_commit=auto_commit, raise_exception=raise_exception,
-                                          post_send_callback=post_send_callback)
+            elif mail.state == 'outgoing':
+                # Native auto_commit may release the mutex after THIS message.
+                # Acquire the next booking's mutex only when its message is sent.
+                super(Mail, mail).send(auto_commit=auto_commit, raise_exception=raise_exception,
+                                       post_send_callback=post_send_callback)
+        ordinary = self.filtered(lambda m: m.id not in managed_ids)
+        return super(Mail, ordinary).send(auto_commit=auto_commit, raise_exception=raise_exception,
+                                         post_send_callback=post_send_callback)

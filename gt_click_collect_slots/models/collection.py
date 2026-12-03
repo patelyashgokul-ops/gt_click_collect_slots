@@ -155,9 +155,13 @@ class Booking(models.Model):
         previous._revoke('Replaced by a new credential')
         version = self.credential_version + 1
         self._op_write({'credential_version': version})
+        history = self.env['gt.pickup.otp'].sudo().search([('booking_id', '=', self.id)])
+        if len(history) >= 100:
+            raise ValidationError('Collection code issuance limit reached. Review this booking with the system administrator.')
         for _attempt in range(20):
             code = f'{secrets.randbelow(1000000):06d}'
-            if not previous or not hmac.compare_digest(previous.digest, previous._digest_for(code, key)):
+            if not any(c.key_version == hashlib.sha256(key).hexdigest()[:16]
+                       and hmac.compare_digest(c.digest, c._digest_for(code, key)) for c in history):
                 break
         else:
             raise ValidationError('A new collection code could not be generated. Contact the system administrator.')

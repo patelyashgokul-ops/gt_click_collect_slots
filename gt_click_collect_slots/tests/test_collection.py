@@ -343,7 +343,7 @@ class TestCollection(PickupCase):
         self.assertFalse(ordinary.with_user(self.manager).action_retry())
 
     def test_t236_missing_recipient(self):
-        self.b.sale_order_id.partner_id.email = False
+        self.b.sale_order_id.partner_id.sudo().email = False
         self.ready()
         event = self.events('ready')
         self.assertEqual(event.state, 'failed')
