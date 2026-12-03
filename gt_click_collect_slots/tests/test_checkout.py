@@ -176,16 +176,16 @@ class TestCheckout(PickupCase):
     def test_t77_confirmation_details(self):
         booking = self.confirm()
         html = self.env['ir.ui.view']._render_template('gt_click_collect_slots.booking_details', {'order': self.order})
-        self.assertIn(booking.name.encode(), html)
-        self.assertIn(b'Your pickup has been scheduled', html)
+        self.assertIn(booking.name, html)
+        self.assertIn('Your pickup has been scheduled', html)
 
     def test_t78_exception_details(self):
         self.reserve()
         self.order._gt_exception('Internal confidential diagnostic')
         html = self.env['ir.ui.view']._render_template('gt_click_collect_slots.booking_details', {'order': self.order})
-        self.assertIn(b'pickup time is not confirmed', html)
-        self.assertNotIn(b'confidential diagnostic', html)
-        self.assertNotIn(b'Your pickup has been scheduled', html)
+        self.assertIn('pickup time is not confirmed', html)
+        self.assertNotIn('confidential diagnostic', html)
+        self.assertNotIn('Your pickup has been scheduled', html)
 
     def test_t79_reschedule(self):
         booking = self.confirm()

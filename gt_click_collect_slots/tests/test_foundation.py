@@ -52,10 +52,13 @@ class TestFoundation(PickupCase):
             event.unlink()
 
     def test_t38_cron_idempotent(self):
-        self.env['gt.pickup.slot']._cron_generate()
-        count = self.env['gt.pickup.slot'].search_count([])
-        self.env['gt.pickup.slot']._cron_generate()
-        self.assertEqual(count, self.env['gt.pickup.slot'].search_count([]))
+        # A rotating bounded cron can legitimately populate different policies.
+        # Isolate this policy to test repeat execution, independently of demo data.
+        with patch.object(type(self.env['gt.pickup.location']), 'search', return_value=self.location):
+            self.env['gt.pickup.slot']._cron_generate()
+            slots = self.env['gt.pickup.slot'].search([('location_id', '=', self.location.id)])
+            self.env['gt.pickup.slot']._cron_generate()
+            self.assertEqual(slots, self.env['gt.pickup.slot'].search([('location_id', '=', self.location.id)]))
 
     def test_t39_collection_blocked(self):
         self.assertNotIn('action_collect', dir(self.env['gt.pickup.booking']))
