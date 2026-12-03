@@ -8,3 +8,5 @@ from . import test_preparation_http
 from . import test_preparation_desk
 from . import test_collection
 from . import test_collection_http
+from . import test_reporting
+from . import test_reporting_http
