@@ -96,6 +96,21 @@ class TestReportingHttp(PickupBrowserMixin, HttpCase):
                 await wait('.o_pivot');
                 (await wait('.o_switch_view.o_graph')).click();
                 await wait('.o_graph_view');
+                // A view container can appear before the lazy chart library loads.
+                // Require actual painted pixels before ending the browser session.
+                let painted = false;
+                for (let i = 0; i < 600; i++) {
+                    const canvas = document.querySelector('.o_graph_view canvas');
+                    if (canvas && canvas.width && canvas.height) {
+                        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                        if (pixels.some((value, index) => index % 4 === 3 && value > 0)) {
+                            painted = true;
+                            break;
+                        }
+                    }
+                    await sleep(100);
+                }
+                if (!painted) throw new Error('Native graph canvas did not render');
                 console.log('test successful');
             })().catch(e=>console.error(e));
             """, login=self.manager.login, timeout=180)
