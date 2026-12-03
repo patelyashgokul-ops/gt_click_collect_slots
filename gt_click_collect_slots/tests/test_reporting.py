@@ -1,7 +1,8 @@
 """Deterministic reporting computations and real access rules. T261-T340 mapping in .test."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 import json
 from unittest.mock import patch
+import pytz
 
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
@@ -99,6 +100,13 @@ class TestReporting(PickupCase):
             data = self.service.get_dashboard({})
             self.assertEqual([r['date'] for r in data['trends']], ['2030-01-06', '2030-01-07'])
 
+    def test_t269_dst_and_skipped_local_dates(self):
+        tz = pytz.timezone('America/New_York')
+        self.assertEqual(self.service._midnight(tz, date(2030, 3, 11))-self.service._midnight(tz, date(2030, 3, 10)), timedelta(hours=23))
+        self.assertEqual(self.service._midnight(tz, date(2030, 11, 4))-self.service._midnight(tz, date(2030, 11, 3)), timedelta(hours=25))
+        samoa = pytz.timezone('Pacific/Apia')
+        self.assertEqual(self.service._midnight(samoa, date(2011, 12, 30)), self.service._midnight(samoa, date(2011, 12, 31)))
+
     def test_t271_t272_t273_t274_t275_lifecycle_and_drilldown(self):
         for i, state in enumerate(('booked', 'preparing', 'ready', 'collected', 'cancelled', 'no_show')):
             self.booking(state, self.slots[i], collection_verified=state == 'collected',
@@ -167,6 +175,15 @@ class TestReporting(PickupCase):
         with at_time(b.end_datetime+timedelta(hours=1)):
             self.location.capacity = 20
             self.assertEqual(self.data()['utilization']['slots'][0]['capacity'], capacity)
+
+    def test_t285_closed_slot_zero_denominator(self):
+        self.factory.closure(self.location, date(2030, 1, 7))
+        data = self.data()['utilization']
+        self.assertEqual(data['capacity'], 0)
+        self.assertIsNone(data['percent'])
+        self.assertTrue(all(s['unavailable'] for s in data['slots']))
+        self.assertEqual(self.env['gt.pickup.slot.report'].with_user(self.manager)._read_group(
+            [('location_id', '=', self.location.id)], [], ['capacity:sum'])[0][0], 0)
 
     def test_t288_t289_t290_trend_dimensions(self):
         b = self.booking('collected', collection_verified=True, collected_datetime=datetime(2030, 1, 8, 10))

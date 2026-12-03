@@ -223,14 +223,19 @@ class Dashboard(models.AbstractModel):
             raise ValidationError(self.env._('Too many slots. Narrow the reporting period or location.'))
         usage = slots._usage()  # Same effective expiry and committed states as reservation engine.
         slot_rows = []
+        location_usage = {}
         capacity = held = committed = unavailable = 0
         integrity = 0
         for slot in slots:
             h, c = usage.get(slot.id, (0, 0))
+            location_row = location_usage.setdefault(slot.location_id.id,
+                {'id': slot.location_id.id, 'name': slot.location_id.name, 'capacity': 0, 'consumed': 0})
             if slot.active:
                 capacity += slot.capacity
                 held += h
                 committed += c
+                location_row['capacity'] += slot.capacity
+                location_row['consumed'] += h+c
             else:
                 unavailable += 1
             invalid = h+c > slot.capacity or (not slot.active and h+c > 0) or slot.capacity <= 0
@@ -238,7 +243,10 @@ class Dashboard(models.AbstractModel):
             slot_rows.append({'id': slot.id, 'label': slot.display_interval, 'location': slot.location_id.name,
                 'capacity': slot.capacity, 'holds': h, 'committed': c, 'available': slot.capacity-h-c if slot.active else None,
                 'percent': 100*(h+c)/slot.capacity if slot.active and slot.capacity else None,
+                'future': slot.start_datetime > now,
                 'full': slot.active and h+c >= slot.capacity, 'unavailable': not slot.active, 'integrity': invalid})
+        for row in location_usage.values():
+            row['percent'] = 100*row['consumed']/row['capacity'] if row['capacity'] else None
         trends = {}
         for loc, start, end, *_utc in ranges:
             for offset in range((end-start).days+1):
@@ -271,9 +279,11 @@ class Dashboard(models.AbstractModel):
                 'remaining': b.time_remaining})
         workload = []
         people = employees if manager else employees.filtered(lambda u: u.id == self.env.uid)
-        active = dict((u.id, n) for u, n in bookings._read_group(confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])], ['assigned_user_id'], ['__count']) if u)
         active_states = {(u.id, state): n for u, state, n in bookings._read_group(
             confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])], ['assigned_user_id', 'state'], ['__count']) if u}
+        active = {}
+        for (uid, _state), count in active_states.items():
+            active[uid] = active.get(uid, 0)+count
         employee_overdue = {u.id: n for u, n in bookings._read_group(
             confirmed+[('preparation_overdue', '=', True)], ['assigned_user_id'], ['__count']) if u}
         preparation = {u.id: (n, d) for u, n, d in bookings._read_group(confirmed+[('preparation_sample', '=', 1)], ['report_preparer_id'], ['__count', 'preparation_minutes_valid:sum']) if u}
@@ -302,6 +312,10 @@ class Dashboard(models.AbstractModel):
             'utilization': {'capacity': capacity, 'holds': held, 'committed': committed,
                 'available': capacity-held-committed, 'committed_percent': 100*committed/capacity if capacity else None,
                 'percent': 100*(held+committed)/capacity if capacity else None, 'integrity': integrity,
+                'locations': list(location_usage.values()),
+                'busiest': sorted((r for r in slot_rows if not r['unavailable']), key=lambda r: (-r['committed'], r['id']))[:5],
+                'upcoming_available': [r for r in slot_rows if r['future'] and r['available'] and r['available'] > 0][:5],
+                'full_intervals': [r for r in slot_rows if r['full']][:10],
                 'unavailable': unavailable, 'total_slots': len(slots), 'slots': slot_rows[:100]},
             'trends': [{'date': day, **row} for day, row in sorted(trends.items())],
             'notifications': dict(self.env['gt.pickup.notification']._read_group(notification, ['state'], ['__count'])),
