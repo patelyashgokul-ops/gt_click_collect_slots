@@ -146,6 +146,8 @@ class TestCollectionHttp(HttpCase):
         order.carrier_id.write({'is_published': True, 'website_id': self.website.id, 'fixed_price': 0})
         order.carrier_id.product_id.list_price = 0
         order._set_delivery_method(order.carrier_id)
+        order.order_line.product_id.list_price = 0
+        order.order_line.price_unit = 0
         order._update_cart_taxes_and_prices()
         self.assertEqual(order.amount_total, 0)
         self.authenticate(None, None, session_extra={'sale_order_id': order.id})

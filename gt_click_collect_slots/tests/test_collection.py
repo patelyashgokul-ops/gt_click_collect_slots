@@ -359,9 +359,11 @@ class TestCollection(PickupCase):
             replacement = self.events('replacement')
             self.assertTrue(replacement._eligible())
             self.assertTrue(list(replacement.mail_id._split_by_mail_configuration()))
-            with patch.object(type(self.env['ir.mail_server']), '_connect__', return_value=MagicMock()), \
-                    patch.object(type(self.env['ir.mail_server']), 'send_email', return_value='<isolated-test@example.invalid>'):
+            with patch.object(type(self.env['ir.mail_server']), '_connect__', return_value=MagicMock()) as connection, \
+                    patch.object(type(self.env['ir.mail_server']), 'send_email', return_value='<isolated-test@example.invalid>') as delivery:
                 replacement.mail_id.sudo().send()
+            self.assertTrue(connection.called)
+            self.assertTrue(delivery.called)
             self.assertEqual(replacement.mail_id.state, 'sent')
             self.env['gt.pickup.notification'].sudo()._cron_notifications()
         self.assertEqual(replacement.state, 'processed')
@@ -413,6 +415,13 @@ class TestCollection(PickupCase):
         self.ready()
         wizard = self.env['gt.pickup.collect.wizard'].with_user(self.manager).create({'booking_id': self.b.id})
         with self.assertRaises(AccessError): wizard.with_user(self.employee).action_verify_collect(self.code)
+        other, _line, _slots = preparation_fixture(self.env)
+        with self.assertRaises(AccessError):
+            self.env['gt.pickup.collect.wizard'].with_user(self.employee).create({'booking_id': other.id})
+        own = self.env['gt.pickup.collect.wizard'].with_user(self.employee).create({'booking_id': self.b.id})
+        with self.assertRaises(AccessError): own.write({'booking_id': other.id})
+        self.b.location_id.sudo().operator_ids = False
+        with self.assertRaises(AccessError): own.read(['partner_id'])
 
     def test_t256_audit_immutable(self):
         self.ready()
