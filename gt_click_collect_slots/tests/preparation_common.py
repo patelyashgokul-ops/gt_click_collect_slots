@@ -22,7 +22,7 @@ def receive(env, warehouse, product, quantity, lot=None, package=None):
     return ml
 
 
-def preparation_fixture(env, steps='ship_only', stock=5, quantity=5, tracking='none'):
+def preparation_fixture(env, steps='ship_only', stock=5, quantity=5, tracking=False):
     f = PickupFixtures(env)
     warehouse = f.warehouse(code=uuid4().hex[:5].upper())
     if steps != 'ship_only':
@@ -35,7 +35,7 @@ def preparation_fixture(env, steps='ship_only', stock=5, quantity=5, tracking='n
         'is_storable': True, 'tracking': tracking})
     line = env['sale.order.line'].create({'order_id': order.id, 'product_id': product.id,
         'product_uom_qty': quantity, 'price_unit': 20})
-    if stock and tracking == 'none':
+    if stock and not tracking:
         receive(env, warehouse, product, stock)
     slots = env['gt.pickup.slot']._generate(location).filtered(lambda s: s.start_datetime > fields.Datetime.now()+timedelta(hours=3))
     booking = env['gt.pickup.booking']._hold(order, slots[0])

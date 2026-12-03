@@ -116,8 +116,10 @@ class Booking(models.Model):
                 raise AccessError('Only the assigned employee or a pickup manager may prepare this booking.')
 
     def _authorize(self, location):
-        # Existing scheduling remains manager-only. Preparation uses its own explicit authorization.
-        return super()._authorize(location)
+        result = super()._authorize(location)
+        if not self.env.su and self.env.user not in location.operator_ids and self.env.user != location.manager_id:
+            raise AccessError('You are not assigned to this pickup location.')
+        return result
 
     def _op_lock(self):
         """Same order/location/booking/slot order as scheduling, then native stock mutations."""
@@ -224,7 +226,7 @@ class Booking(models.Model):
                     valid = (ml.product_id == product and ml.company_id == self.company_id
                         and ml.location_id._child_of(move.location_id)
                         and ml.location_dest_id == move.location_dest_id and not ml.owner_id)
-                    if product.tracking != 'none':
+                    if product.tracking in ('lot', 'serial'):
                         if not ml.lot_id or ml.lot_id.product_id != product:
                             valid = False
                             problems.append('Missing or invalid lot/serial assignment.')
