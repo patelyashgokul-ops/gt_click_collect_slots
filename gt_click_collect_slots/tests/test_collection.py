@@ -90,7 +90,13 @@ class TestCollection(PickupCase):
     def test_t179_t199_t200_t201_t202_t203_t204_t231_success(self):
         c = self.ready()
         move = self.line.move_ids
+        source_quants = self.env['stock.quant'].search([('product_id', '=', self.line.product_id.id),
+            ('location_id', '=', move.location_id.id)])
+        source_before = sum(source_quants.mapped('quantity'))
         self.assertFalse(self.b._collect(self.code))
+        source_quants.invalidate_recordset(['quantity', 'reserved_quantity'])
+        self.assertEqual(sum(source_quants.mapped('quantity')), source_before-5)
+        self.assertEqual(sum(source_quants.mapped('reserved_quantity')), 0)
         self.assertEqual(self.b.state, 'collected')
         self.assertEqual(move.state, 'done')
         self.assertEqual(move.quantity, 5)
@@ -380,7 +386,8 @@ class TestCollection(PickupCase):
             self.assertTrue(replacement._eligible())
             self.assertTrue(list(replacement.mail_id._split_by_mail_configuration()))
             with patch.object(type(self.env['ir.mail_server']), '_connect__', return_value=MagicMock()) as connection, \
-                    patch.object(type(self.env['ir.mail_server']), 'send_email', return_value='<isolated-test@example.invalid>') as delivery:
+                    patch.object(type(self.env['ir.mail_server']), 'send_email', return_value='<isolated-test@example.invalid>') as delivery, \
+                    patch.object(type(self.env['ir.mail_server']), '_disable_send', return_value=False):
                 replacement.mail_id.sudo().send()
             self.assertTrue(connection.called)
             self.assertTrue(delivery.called)
