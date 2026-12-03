@@ -57,7 +57,7 @@ class PickupFixtures:
         groups = 'base.group_user,gt_click_collect_slots.group_' + ('manager' if manager else 'operator')
         if sales:
             groups += ',sales_team.group_sale_salesman_all_leads'
-        return new_test_user(self.env.with_context(no_reset_password=True), login=login, groups=groups, company_id=company.id, company_ids=[(6, 0, [company.id])])
+        return new_test_user(self.env['res.users'].with_context(no_reset_password=True).env, login=login, groups=groups, company_id=company.id, company_ids=[(6, 0, [company.id])])
 
 
 class PickupCase(TransactionCase):
