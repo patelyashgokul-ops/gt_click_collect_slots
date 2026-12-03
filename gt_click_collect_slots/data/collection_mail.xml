@@ -11,7 +11,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your pickup is scheduled</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -38,7 +38,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your order is ready for pickup</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -70,7 +70,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your replacement collection code</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -103,7 +103,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Reminder: Your upcoming pickup</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -132,7 +132,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your pickup has been rescheduled</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -160,7 +160,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your pickup booking has been cancelled</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -187,7 +187,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your order has been collected</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>
@@ -214,7 +214,7 @@
       <div style="font-family:Arial,sans-serif;max-width:600px;color:#243746">
         <p>Hello <t t-out="object.recipient_id.name"/>,</p>
         <h2>Your pickup requires review</h2>
-        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> ? Booking <span t-out="object.booking_id.name"/></p>
+        <p>Order <strong t-out="object.booking_id.sale_order_id.name"/> &#183; Booking <span t-out="object.booking_id.name"/></p>
         <p>
           <strong t-out="object.location_id.name"/>
           <br/>

@@ -80,7 +80,7 @@ class TestExtendedFoundation(PickupCase):
         wizard = self.env['gt.pickup.manage'].with_user(user).create({'booking_id': booking.id, 'operation': 'reschedule', 'destination_id': slots[1].id, 'reason': 'Customer requested later time'})
         wizard.action_apply()
         self.assertEqual(booking.slot_id, slots[1])
-        self.assertEqual(booking.event_ids[0].details, 'Customer requested later time')
+        self.assertEqual(booking.event_ids.filtered(lambda e: e.event_type == 'rescheduled')[0].details, 'Customer requested later time')
         wizard.write({'operation': 'cancel', 'reason': 'Customer cancelled'})
         wizard.action_apply()
         self.assertEqual(booking.state, 'cancelled')
