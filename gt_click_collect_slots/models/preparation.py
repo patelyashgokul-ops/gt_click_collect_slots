@@ -133,12 +133,12 @@ class Booking(models.Model):
         from .booking import Booking as FoundationBooking
         return super(FoundationBooking, self.sudo()).write(values)
 
-    def _commitment_error(self):
+    def _commitment_error(self, ignore_scheduling=False):
         self.ensure_one()
         o, location = self.sale_order_id, self.location_id
         if self.state not in ('booked', 'preparing', 'ready') or not self.booked_datetime or o.state != 'sale':
             return 'A confirmed native sale and committed booking are required.'
-        if self.exception or o.gt_pickup_exception:
+        if not ignore_scheduling and (self.exception or o.gt_pickup_exception):
             return 'An unresolved scheduling exception blocks preparation.'
         if (o.company_id != self.company_id or o.warehouse_id != self.warehouse_id or not location.active
                 or not o.warehouse_id.active or o.carrier_id.delivery_type != 'in_store'
@@ -190,6 +190,9 @@ class Booking(models.Model):
             errors.append('Unexpected completed customer handover.')
         if any(m.state != 'done' for m in upstream):
             errors.append('Required internal preparation is incomplete.')
+        for picking in (upstream | finals).picking_id:
+            if picking.move_ids.filtered(lambda m: m.state != 'cancel' and m not in visited):
+                errors.append('Unsupported mixed-order inventory operation; manager review required.')
         # One bounded read for the exact reservation dimensions. Native move lines
         # can exist even when an inventory adjustment makes their backing stock unsafe.
         quants = self.env['stock.quant'].search([('company_id', '=', self.company_id.id),
@@ -503,7 +506,18 @@ class Booking(models.Model):
 
     def _resolve_exception(self, reason):
         if self.state in ('preparing', 'ready'):
-            raise ValidationError('Resolve scheduling before restarting preparation; manager rescheduling is required.')
+            self._op_authorize(manager=True)
+            self._op_lock()
+            if not safe_reason(reason):
+                raise ValidationError('A resolution reason is required.')
+            if error := self._commitment_error(ignore_scheduling=True):
+                raise ValidationError(error)
+            if self.exception:
+                self._op_write({'exception': False, 'exception_reason': False})
+                self.sale_order_id._gt_metadata({'gt_pickup_exception': False, 'gt_pickup_exception_reason': False})
+                self._event('exception_resolved', self.state, self.state, reason=reason)
+            self._recheck()
+            return
         return super()._resolve_exception(reason)
 
     def _op_wizard(self, operation):

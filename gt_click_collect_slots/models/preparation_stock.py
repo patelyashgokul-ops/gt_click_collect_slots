@@ -61,6 +61,8 @@ class SaleLine(models.Model):
         return super().write(vals)
 
     def unlink(self):
+        if self.env['gt.pickup.check'].sudo().search_count([('sale_line_id', 'in', self.ids)]):
+            raise ValidationError('This sale line has preparation history. Set its quantity to zero and request a preparation review.')
         self.order_id._gt_before_stock_change('Sale products removed; repeat preparation checks.')
         return super().unlink()
 
