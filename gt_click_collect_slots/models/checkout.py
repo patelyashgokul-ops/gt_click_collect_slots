@@ -220,6 +220,8 @@ class Order(models.Model):
             and self.partner_shipping_id.pickup_delivery_method_id == self.carrier_id
             and self.warehouse_id.company_id == self.company_id)
         if same_pickup:
+            # Preserve the shared order-first mutex before native address writes.
+            self.env['gt.pickup.booking']._order_lock(self)
             identity = ('partner_id', 'company_id', 'warehouse_id', 'carrier_id', 'website_id')
             before = tuple(self[key].id for key in identity)
             # Native checkout reapplies the current store on every page load.
