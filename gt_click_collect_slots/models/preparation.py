@@ -149,11 +149,16 @@ class Booking(models.Model):
         if not ignore_scheduling and (self.exception or o.gt_pickup_exception):
             return 'An unresolved scheduling exception blocks preparation.'
         if (o.company_id != self.company_id or o.warehouse_id != self.warehouse_id or not location.active
-                or not o.warehouse_id.active or o.carrier_id.delivery_type != 'in_store'
+                or not o.warehouse_id.active or not o.carrier_id.active or o.carrier_id.delivery_type != 'in_store'
                 or o.warehouse_id not in o.carrier_id.warehouse_ids
                 or (o.partner_shipping_id.pickup_location_data or {}).get('id') != self.warehouse_id.id
                 or o.partner_shipping_id.pickup_delivery_method_id != o.carrier_id):
             return 'Pickup company, carrier or warehouse is inconsistent.'
+        user = self.assigned_user_id
+        if user and (not user.active or self.company_id not in user.company_ids
+                or not user.has_group('gt_click_collect_slots.group_operator')
+                or user not in location.operator_ids and user != location.manager_id):
+            return 'Assigned employee is no longer authorized for this store and company.'
         self.slot_id._counts()
         if self.slot_id.held_count + self.slot_id.committed_count > self.slot_id.capacity:
             return 'Committed capacity is inconsistent.'
@@ -185,7 +190,7 @@ class Booking(models.Model):
             errors.append('No supported physical pickup lines.')
         expected_types = warehouse.out_type_id | warehouse.pick_type_id | warehouse.pack_type_id
         for move in finals | upstream:
-            if (move.company_id != self.company_id or move.product_id not in lines.product_id
+            if (move.company_id != self.company_id or move.picking_id.company_id != self.company_id or move.product_id not in lines.product_id
                     or move.picking_type_id not in expected_types or move.picking_type_id.warehouse_id != warehouse
                     or move.location_id.usage != 'internal'
                     or not move.location_id._child_of(warehouse.view_location_id)
@@ -250,7 +255,7 @@ class Booking(models.Model):
                         and ml.location_id._child_of(move.location_id)
                         and ml.location_dest_id == move.location_dest_id and not ml.owner_id)
                     if product.tracking in ('lot', 'serial'):
-                        if not ml.lot_id or ml.lot_id.product_id != product:
+                        if not ml.lot_id or ml.lot_id.product_id != product or ml.lot_id.company_id and ml.lot_id.company_id != self.company_id:
                             valid = False
                             problems.append('Missing or invalid lot/serial assignment.')
                         if product.tracking == 'serial':

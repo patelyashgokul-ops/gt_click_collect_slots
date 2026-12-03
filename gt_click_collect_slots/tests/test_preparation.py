@@ -89,7 +89,8 @@ class TestPreparation(PickupCase):
         move = self.line.move_ids
         move._do_unreserve()
         move.product_uom_qty = 2
-        split = move.copy({'product_uom_qty': 3, 'picking_id': False})
+        split_picking = move.picking_id.copy({'move_ids': [(5, 0, 0)], 'backorder_id': move.picking_id.id})
+        split = move.copy({'product_uom_qty': 3, 'picking_id': split_picking.id})
         split._action_confirm(merge=False)
         (move | split)._action_assign()
         rows, _up, final, errors = self.booking._stock_evidence()

@@ -12,6 +12,9 @@ def receive(env, warehouse, product, quantity, lot=None, package=None):
         'uom_id': product.uom_id.id, 'picking_id': picking.id,
         'location_id': picking.location_id.id, 'location_dest_id': picking.location_dest_id.id})
     picking.action_confirm()
+    # Supplier locations bypass reservation: native confirmation can already
+    # create receiving lines. Replace those lines, never receive twice.
+    move.move_line_ids.unlink()
     ml = env['stock.move.line'].create({'move_id': move.id, 'picking_id': picking.id, 'product_id': product.id,
         'uom_id': product.uom_id.id, 'quantity': quantity, 'picked': True,
         'location_id': picking.location_id.id, 'location_dest_id': warehouse.lot_stock_id.id,
