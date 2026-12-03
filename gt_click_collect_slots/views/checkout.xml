@@ -4,7 +4,7 @@
     <field name="inherit_id" ref="website_sale.res_config_settings_view_form"/>
     <field name="arch" type="xml">
       <setting id="click_and_collect_setting" position="after">
-        <setting id="gt_pickup_slots" string="Click &amp; Collect Slots" help="Development phase: scheduling only. Full preparation and secure collection will be delivered in later phases.">
+        <setting id="gt_pickup_slots" string="Click &amp; Collect Slots" help="Configure pickup scheduling, customer rescheduling and checkout information. Preparation, secure collection and reporting use the Click &amp; Collect application.">
           <field name="gt_slots_enabled"/>
           <div class="content-group"><field name="gt_reschedule_enabled"/> Customer rescheduling</div>
           <div class="content-group"><field name="gt_show_instructions"/> Pickup instructions</div>
@@ -22,7 +22,7 @@
   </record>
   <template id="checkout_selector" inherit_id="website_sale.delivery_form">
     <xpath expr="//form[@id='o_delivery_form']" position="after">
-      <section class="gt-pickup-selector card p-3 mt-3" aria-label="Choose your pickup time">
+      <section class="gt-pickup-selector border rounded p-3 mt-3" aria-label="Choose your pickup time">
         <h4>Choose your pickup time</h4>
         <p class="gt-store mb-1"/>
         <p class="gt-address text-muted small"/>

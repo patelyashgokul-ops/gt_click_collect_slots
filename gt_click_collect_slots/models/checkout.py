@@ -1,5 +1,6 @@
 """Native checkout adapters. No provider state, stock reservation or payment writes."""
 from datetime import timedelta
+import json
 
 import pytz
 from odoo import api, fields, models
@@ -198,7 +199,7 @@ class Order(models.Model):
             # carrier_id, then recreates the same carrier. Preserve identity only
             # within this private operation and validate its completed result.
             result = super(Order, self.with_context(_gt_delivery_refresh=_DELIVERY_REFRESH))._set_delivery_method(delivery_method, rate=rate)
-            for hold in self._gt_bookings().filtered(lambda b: b.state == 'held'):
+            for hold in self._gt_bookings().filtered(lambda b: b.state == 'held' and b.hold_expiry > fields.Datetime.now()):
                 hold._revalidate()
             return result
         return super()._set_delivery_method(delivery_method, rate=rate)
@@ -207,6 +208,28 @@ class Order(models.Model):
         return self.env.context.get('_gt_delivery_refresh') is _DELIVERY_REFRESH and self.state in ('draft', 'sent')
 
     def set_pickup_location(self, pickup_location_data):
+        self.ensure_one()
+        try:
+            incoming = json.loads(pickup_location_data)
+        except (TypeError, ValueError):
+            incoming = None
+        same_pickup = (self.state in ('draft', 'sent') and isinstance(incoming, dict) and bool(incoming)
+            and incoming == self.partner_shipping_id.pickup_location_data
+            and incoming.get('id') == self.warehouse_id.id
+            and self.carrier_id.delivery_type == 'in_store'
+            and self.partner_shipping_id.pickup_delivery_method_id == self.carrier_id
+            and self.warehouse_id.company_id == self.company_id)
+        if same_pickup:
+            identity = ('partner_id', 'company_id', 'warehouse_id', 'carrier_id', 'website_id')
+            before = tuple(self[key].id for key in identity)
+            # Native checkout reapplies the current store on every page load.
+            # Only an identical pickup payload may refresh its technical address.
+            result = super(Order, self.with_context(_gt_delivery_refresh=_DELIVERY_REFRESH)).set_pickup_location(pickup_location_data)
+            if tuple(self[key].id for key in identity) != before:
+                raise ValidationError(self.env._('Pickup refresh changed the order identity. Select the pickup store again.'))
+            for hold in self._gt_bookings().filtered(lambda b: b.state == 'held' and b.hold_expiry > fields.Datetime.now()):
+                hold._revalidate()
+            return result
         self._gt_release_cart('Native pickup store selection changed')
         return super().set_pickup_location(pickup_location_data)
 
