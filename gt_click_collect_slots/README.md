@@ -1,135 +1,34 @@
-﻿# Click & Collect Slots
+# Click & Collect Slots
 
-**Golok Technology · Odoo 20 Community · USD 129 · OPL-1**
+Golok Technology · 20.0.6.0.0 · Odoo 20 Community · USD 129 · OPL-1
 
-This addon extends native `website_sale_collect` warehouse pickup with a secure scheduling foundation. It does not replace native sales, warehouse selection, payments or stock records.
+Capacity-based pickup scheduling, order preparation and secure OTP collection,
+extending native Click & Collect, sale orders, payments and inventory.
 
-## Phase 2 checkout workflow
+Configure multiple warehouses, working hours, closures, lead time and booking
+horizons. Customers reserve a slot during native checkout and can reschedule
+eligible bookings before preparation begins. Staff prepare native inventory,
+complete physical checks, mark ready and collect through a single-use code.
+Managers review shortages, late payments, no-shows, notifications and reports.
 
-Website settings now provide pickup scheduling, self-service rescheduling, instructions, remaining capacity, reservation countdown and customer information. Scheduling is disabled by default. Creating a scheduling policy marks its warehouse as managed; an archived/missing policy or disabled website blocks new managed pickup checkout instead of silently allowing an unscheduled order. Standard shipping and native warehouses outside addon scope retain their standard workflow. Existing managed commitments remain guarded when scheduling is disabled.
+Start with [Installation](documentation/INSTALLATION.md), then the
+[User guide](documentation/USER_GUIDE.md). The [Support guide](documentation/TROUBLESHOOTING.md)
+and [Operational reference](documentation/REFERENCE.md) explain recovery and metric definitions.
 
-Customers choose their store through native Click & Collect, then reserve a generated pickup time in the checkout selector. Availability is informational and bounded to 200 returned times from at most 2,000 generated candidates. Holds reserve one order place and survive reload/retry. Replacing a slot retains the original expiry; explicit extensions are capped at 60 minutes from hold creation. Failed/cancelled payment attempts leave a valid hold until its existing expiry; there is no automatic extension. Expired holds require a new reservation before initiating another payment attempt.
+Dependencies: website_sale_collect, website_sale_stock, website_sale, sale_stock,
+stock, delivery, payment, mail, portal and web, from Odoo Community.
+Supported physical-stock routes: the same warehouse's standard one-step,
+pick/ship and pick/pack/ship routes. Complete required internal transfers before
+ready status. No partial collection, dropship, manufacturing, transit or ambiguous
+custom routes. Non-storable consumables and consignment require review.
 
-Native sale confirmation commits the booking, including native zero-value checkout and supported pending pay-on-site transactions. Partial authorization and ordinary pending payments follow native rules. A late payment attempts capacity reacquisition at the requested time; if it cannot succeed, the native order/payment are retained and a scheduling exception blocks outbound customer handover. Managers with native sale-order access use **Scheduling review → Pickup scheduling → Assign pickup time** to choose an eligible time and give a resolution reason. Capacity cannot be overridden. Recovery also supports a committed order without an original reservation.
+Deployment requires a shared external GT_PICKUP_OTP_SECRET, native inventory and
+sales permissions, enabled website pickup scheduling, outgoing email and active
+scheduled actions. No Enterprise dependency. No custom payment processor,
+automatic refunds, automatic no-show order cancellation, SMS, WhatsApp, custom POS
+checkout, mobile app, AI forecasting or external BI.
 
-Confirmation and authorized native portal orders show accurate pickup details. Authorized customers can reschedule booked pickups at the same store, before the cutoff, when enabled. Native sale cancellation cancels eligible held/booked reservations. These flows create no extra orders, payments or stock reservations. Preparation and readiness are described below. Secure collection and customer notifications are described below. This development addon is not ready for production publication.
+The Apps Store page is provisional pending publisher design acceptance.
+This release candidate must not be treated as publication approval.
 
-Phase 2 implementation, test commands and limitations are recorded in `.test/phase_02_report.md`, `.test/phase_02_test_results.txt` and `.test/requirements_traceability.md`.
-
-## Phase 1 functionality
-
-- One active scheduling policy per company and warehouse, with explicit website applicability.
-- Integer-minute opening intervals, lunch breaks, holidays and partial/multiple-day closures.
-- UTC slots, store-timezone labels, capacity totals and incremental, idempotent generation.
-- Temporary holds, bounded extensions, native-order booking confirmation, atomic same-location rescheduling, cancellation and hold expiry.
-- Protected booking history, append-only audit events, overdue indicators and exception/resolution services.
-- Pickup Operator and Pickup Manager groups, company restrictions and authorized-location operator visibility.
-- Native backend lists/forms, slot calendar, smart buttons, manager cancellation/rescheduling/exception wizard and scheduled actions.
-
-## Installation and configuration
-
-Install on the inspected Odoo 20 Community source with `website_sale_collect` and the manifest's native dependencies. This source uses the unified Odoo 20 `ir.access` API; historical `ir.rule`/`ir.model.access` files are incompatible.
-
-Configure the standard native in-store delivery method and its stores first. Under **Click & Collect → Configuration**, create a warehouse policy, opening intervals and closures. Times are whole local minutes after midnight: 540 means 09:00 and 1020 means 17:00. A zero capacity override means the location default; positive overrides replace it. Intervals may end at minute 1440, but cannot span multiple days.
-
-Use **Generate upcoming slots** or let the system cron generate slots. Managers can open the scheduling policy from the standard warehouse form. Operators see only locations assigned to them and their bookings/slots; managers administer locations within their active, permitted companies. No additional permissions on standard sales or stock records are granted by these groups.
-
-## Data and configuration integrity
-
-Datetimes follow Odoo's naive UTC convention. Stored local dates and explicit store-timezone labels avoid confusing store time with a staff member's own Odoo timezone. DST gaps and ambiguous boundary times are skipped; intervals whose absolute duration differs from the configured duration are skipped too. This intentionally omits both occurrences of an ambiguous local interval.
-
-Configuration edits reconcile unused future slots, closing obsolete intervals and reactivating exact existing identities. Reserved intervals cannot be removed or have capacity reduced below their effective usage. Unsafe edits roll back with an actionable error; managers must reschedule/cancel affected reservations first. Past slots are retained. Company identity cannot change, and warehouse/timezone/website identity is protected once booking history exists. Archive configuration instead of deleting it.
-
-An unexpired hold consumes one order place. Expired holds consume zero immediately, independently of cron cleanup. Booked, preparing, ready, collected and no-show states retain historical capacity; cancelled and expired records release it. Only held, booked, cancelled and expired transitions are implemented in this phase. No readiness or collection action is exposed.
-
-## Service and transaction contract
-
-Private services require a pickup manager with native order read access, or a trusted system environment scoped to the verified company. Ordinary RPC cannot call private methods. Direct booking/slot CRUD and protected state writes are rejected even when arbitrary context flags are supplied. The narrow public manager wizard invokes the same validated private services.
-
-- `gt.pickup.slot._generate(location)` / `_available(order, location)`
-- `gt.pickup.booking._hold(order, slot)`
-- `booking._extend_hold()`, `_confirm()`, `_release(reason)`, `_cancel(reason)`
-- `booking._reschedule(destination, reason=None)`, `_revalidate()`
-- `booking._flag_exception(reason)`, `_resolve_exception(reason)`
-
-Reservation mutations lock the sales order identity first, then the location, booking and affected slots. Slot locks are acquired in ID order. Sales-order and location row updates force stale PostgreSQL repeatable-read transactions to fail serialization; Odoo must retry the **whole transaction**. Configuration/generation uses the same location mutex and ordered slots. No business method commits or uses Python process locks. Draft website identity changes release temporary holds; committed pickup identity remains protected. Native same-carrier price refresh preserves and revalidates its hold.
-
-One explicit shared native sequence provides unique references across companies. PostgreSQL protects absolute slot identities and one active/committed reservation per order with a partial unique index. Audit details are bounded, strip markup/control characters and redact labelled credentials. OTPs and payment secrets are never created or logged by this phase.
-
-## Scheduled actions
-
-Generation runs every 15 minutes on a fresh installation, rotating through five least-recently-processed policies and creating at most 1,000 new slots per policy per invocation. Larger horizons populate incrementally without starving later policies. Expiry runs every five minutes in batches of 200, ordered by expiry. System execution scopes each policy/booking to its company. Existing cron schedules are retained on upgrade.
-
-## Integration boundary for later phases
-
-Preparation, assignment, stock readiness, secure collection, notifications, portal information and management reporting extend the scheduling foundation. Final customer handover now fails closed for explicitly managed orders. The complete commercial product is not ready to publish.
-
-Controllers derive the current order from native session/token ownership before using a narrowly scoped system service. Never accept arbitrary customer/order/website/warehouse identifiers as authorization. Booking confirmation requires an eligible native sale-state in-store order; it never fabricates settlement.
-
-A successful asynchronous payment after expiry remains successful in native Odoo. Capacity reacquisition uses a savepoint; if unavailable, an operational exception blocks final customer handover. An expired exception can be resolved after an eligible replacement booking at the same location is confirmed, or through standard order cancellation. Automatic refunds and payment cancellation are excluded; native sale cancellation retains its standard stock/invoice behavior.
-
-## Verification
-
-Odoo-discovered tests and reusable native fixtures are in `tests/`. Development runners, logs, screenshots and reports are under `.test/`. Run tests only on disposable databases; the standalone concurrency runners accept `gt_cc_phase01_*` and `gt_cc_phase02_*` development databases. They use independent PostgreSQL connections, a synchronization barrier and Odoo's actual transaction retry function. Browser verification uses an existing development Playwright installation; it is not a runtime addon dependency.
-
-See `.test/phase_01_report.md`, `.test/phase_01_test_results.txt`, `.test/source_inspection.md` and `.test/requirements_traceability.md` for exact commands, evidence and future-phase statuses.
-
-
-## Phase 3 operations
-
-Use Click & Collect / Operations / Preparation Queue. Assign each store's manager and allowed operators on the location. Both roles are restricted to their explicitly assigned locations and active companies. New manager-created policies default to that manager. Inventory work additionally requires the appropriate native Inventory User and sales access; pickup roles grant no stock administration permissions.
-
-Managers assign or reassign with a reason and an expected-assignee check. Operators may claim unassigned bookings when the store permits claims. Start Preparation requires a committed native sale and consistent company, store, capacity and scheduling. Check Availability uses native reservation methods without sudo. Open Native Transfers allows normal upstream preparation. Confirm Physical Checks records checking/packing of the current native evidence; Mark Ready revalidates it under the shared order mutex. Warnings persist when an action discovers an inventory inconsistency. Resolving shortages uses native receipts/reservation, followed by fresh physical checks.
-
-Supported routes are the warehouse's standard one-step, pick/ship and pick/pack/ship routes within that warehouse. Full ordered physical quantity must be represented, natively reserved, backed by physical quants, correctly tracked and packaged; every required upstream stage must finish. Services and delivery charges are excluded. Non-storable consumables, ambiguous/custom/transit/dropship/manufacturing routes, mixed unrelated operations and consignment require review. No partial customer collection is supported. Preparation history protects sale-line deletion; set its quantity to zero for a supported amendment and recheck. Warehouse/carrier changes remain restricted while committed bookings exist.
-
-Unreservation, cancellation, tracking/quantity amendments and relevant native inventory changes invalidate readiness and physical checks. Historical readiness timestamps and append-only events remain available. A bounded review cron rotates through active bookings; server-time overdue filters remain accurate independently of cron timing. Preparation delay is separate from customer pickup delay. Only an order currently ready before its original pickup start can enter no-show review after the slot and grace period. Manager no-show decisions do not change stock/payment/sale state. Recovery keeps the original no-show booking and slot consumption, atomically acquires a new slot and requires preparation again.
-
-Native stock finalization, validation wizards, direct move completion and protected ORM transitions reject managed final handover. Internal transfers, unmanaged deliveries/pickups and inbound customer returns retain native behavior. `_after_ready` and `_after_readiness_invalidated` are private Phase 4 integration points. OTP and customer ready email use the protected collection services described below. **This addon is not ready for production publication.** See `.test/phase_03_report.md` for actual verification status and remaining limitations.
-
-
-## Secure collection deployment (Phase 4)
-
-Set `GT_PICKUP_OTP_SECRET` in the service process environment using your deployment secret manager. Generate at least 32 bytes with Python `secrets.token_hex(32)` and store the result outside the addon and ordinary Odoo records. Do not print it into deployment logs, commit it or put it in business configuration. Every Odoo web/cron worker must receive the same secret. Missing or short configuration fails closed. The addon never creates a production secret automatically; test processes generate their own ephemeral secret.
-
-To rotate, stop web/queue workers, replace the secret in the deployment secret manager and restart **all** workers together. Run Pickup credential expiry/reminder maintenance to invalidate old-key credentials and suppress their queued messages. Verification and native queue send also reject old-key credentials immediately. Managers then generate replacements for otherwise eligible ready bookings. There is no old-key fallback and no code recovery or manager verification bypass. Mixed secrets across live workers are unsupported.
-
-Codes are six decimal digits from Python secrets, preserving leading zeros. A per-credential random salt and company/booking/version context are covered by HMAC-SHA256 using the external secret; comparison uses hmac.compare_digest. A public fast salted hash is not used. No plaintext is stored on a booking, credential, wizard SQL row, audit event or chatter. Plaintext necessarily exists temporarily in the restricted native outgoing mail/message queue and external mail systems. Both native mail models have a global private-message boundary; native queue service uses sudo. Review server/SMTP administrators and infrastructure logs as privileged operational access. Do not enable request payload, SQL parameter or SMTP body debugging in production. Enforce TLS and normal access controls for the Odoo endpoint, database backups and outgoing mail infrastructure.
-
-Validity is `min(slot end + location grace minutes, issuance UTC + otp_max_hours)`, default maximum 72 hours and bounded 1?168 hours. No code is issued after its collection window has ended. Very early preparation can therefore require a manager replacement when the bounded code expires. Verification uses UTC immediately, independently of cron. Attempts default to five per credential, are capped at ten, and a booking has a permanent maximum of twenty failed guesses. Issuance is bounded to 100 versions per booking. Replacement cooldown is at least 60 seconds, maximum three replacements per rolling hour (the initial issuance is excluded from that allowance). Old values are never reactivated; the same-key booking history is checked to avoid reissuing a prior code. Security-limit exhaustion requires administrator investigation and a supported business resolution; business users cannot reset counters or bypass verification.
-
-Notification enablement controls email only; it never disables verification. Without notification delivery, staff must resolve configuration/customer email and use authorized replacement. The sender is the validated location sender or company email; the recipient comes only from the order customer. Configure an outgoing server compatible with that sender. Pickup confirmation is separate pickup information rather than a second sales confirmation. Ready/replacement code mail cannot be resent from recovered plaintext: use Regenerate Collection Code, with a reason. Ordinary failed mail can retry the same queue record up to three times. A successful native mail processing state means SMTP processing succeeded, not proven inbox delivery. Sent queue bodies are removed at the next bounded maintenance pass; invalidated unsent bodies are cleared immediately. Business audit and credential metadata are retained; no automatic deletion of required collection history is performed. Configure operational retention of database backups and SMTP copies separately.
-
-Collect Order asks the authorized location employee for the customer's code and calls full native stock validation. Every required final transfer must complete inside one savepoint. Additional native warnings/wizards and partial/backorder handover block completion, including conservative rejection of returned native print actions. Resolve native preparation then retry with all checks repeated. Standard stock and sales rights are still required; the pickup role does not grant inventory administration. Collected status, consumed credential, stock operation references, employee and one logical confirmation are written only after actual native completion. A Python-only, cursor/order/operation-bound capability permits precisely those final operations during that call; client context flags cannot manufacture it. Returns, internal transfers, unmanaged pickup and ordinary shipping retain their native paths.
-
-Native portal orders show pickup address, store-local slot/timezone, safe preparation/collection status, instructions, completed collection time and existing authorized rescheduling when available. OTP values and internal notes are never displayed there. Native order access tokens remain native authorization credentials; use standard Odoo token/access controls and redact token query strings from proxy/access logs.
-
-## Dashboard and reporting (Phase 5)
-
-Open **Click & Collect → Dashboard**. Today is the default. Today, Tomorrow, This week (Monday through Sunday), This month, Last 7 days and Last 30 days are evaluated separately in each authorized store's timezone. Last-N-day selections include the current local day. Custom ranges are inclusive local dates, limited to 366 days. Local midnight boundaries become UTC instants for event reports; the browser timezone does not redefine a store's day. Multiple stores contribute each booking once. The header identifies the policy and the location selector identifies each store timezone.
-
-Company filtering is limited to the user's currently active companies. Location choices respect company and assigned-store record rules. Managers can select authorized store employees; operators can select their own assignment and see only their own individual workload. Store-wide operational totals remain visible to authorized store operators. Inventory preparation still requires native stock/sales access. The employee selector filters current booking assignments, including historical outcomes within that assignment cohort; the displayed historical actors retain their actual recorded identity. It does not turn a reassignment into past preparation work by the new assignee. Capacity always describes the entire store rather than one employee.
-
-Refresh is manual. Changing filters reloads the dashboard, and only the latest response is displayed. Failure keeps the previous successful data with a warning; drill-down cards are disabled until a valid refresh. Cards open normal native records with the exact metric domain and selected filters. Permissions continue to apply in lists, graphs, pivots, exports and direct RPC. Quick actions open the existing operational workflows and perform no business mutations.
-
-Native datetime list/search/pivot/graph controls retain Odoo's normal viewer timezone. The dashboard's event boundaries use each store's timezone, while the stored scheduled pickup date always represents that store's local date. Select the appropriate dimension before comparing reports. The current no-show card/rate excludes attempts with a recorded recovery; historical no-show attempts and decision/recovery events remain available separately.
-
-Checkout preserves an active hold when native Odoo reapplies the exact same pickup payload during page reload. It does not extend expiry. A changed pickup payload still releases the hold. The selector refreshes after native asynchronous delivery and pickup updates and does not use generic address-card markup; clicking a pickup time never selects a billing/delivery address.
-
-Manager scheduling review uses the exception creation date and a protected pickup-location snapshot. It includes flagged native orders without a confirmed booking, including late successful payments that still need a valid slot. It is separate from the scheduled booking cohort. Booking exception counts also include flagged expired reservations. Older order-level exceptions without a reliable location snapshot remain available through existing native review/audit workflows; reporting does not invent or rewrite their historical location.
-
-Click & Collect native exports reject collection secrets, portal-token paths (including related and language-suffixed paths), private mail bodies and SMTP/API secrets. Normal permitted business fields continue through Odoo's standard export engine. Report SQL-view initialization is restricted to the system service.
-
-The default dimension is the **current scheduled pickup cohort**: the selected slot's stored local date. Total scheduled bookings requires a confirmation timestamp; cancelled confirmed bookings remain in that total. The cancelled card also includes cancelled unconfirmed holds and therefore is not an additive partition of that total. Active holds must remain held and have an expiry strictly after server UTC now. Awaiting, preparing, ready, collected and no-show cards use protected booking states; collected also requires successful native handover verification and a collection timestamp. Overdue means a still-booked/preparing/ready booking is beyond slot end plus store grace. Unassigned means booked/preparing with no assigned employee. Open exceptions are distinct bookings with a current scheduling, preparation or timing issue, rather than a count of their audit messages. Shortages use the preparation engine's last recorded unresolved shortage; open a booking and recheck stock for authoritative current readiness. Overdue and exception cards overlap lifecycle states and must not be summed as exclusive states.
-
-Preparation duration is latest valid completed cycle ready minus cycle start, with a separately displayed eligible sample count. Readiness invalidation starts a fresh cycle and clears its incomplete sample; unrelated old readiness is not reused. The ready event snapshots the completion deadline and actual preparation actor. Deadline is scheduled pickup start minus the location preparation lead time at completion. On-time rate divides completed cycles meeting that deadline by completed cycles with a valid deadline; missing history is excluded, not converted to a zero-minute sample. Legacy bookings without Phase 5 cycle evidence remain excluded; there is no speculative historical backfill. Pending overdue preparations are separately visible. Native reports expose duration sums and sample counts; divide total valid minutes by total samples for a weighted average.
-
-Successful collection classification uses the exact original/current scheduled interval: before start is early, start through end inclusive is on time, after end is late. Grace does not change classification. Average late delay includes only late successful collections and measures collection minus slot end. Ready-to-collected duration includes only valid current cycle readiness preceding actual collection. Completion rate includes confirmed noncancelled bookings whose slot end plus location grace has elapsed. Future outcomes, unconfirmed holds and all cancelled bookings are excluded; this conservative policy excludes cancellations regardless of their timing. Rates with no eligible denominator show N/A. Rescheduling moves a booking into its current scheduled cohort; the immutable audit keeps the former slot. Recovery from no-show retains the original attempt and creates a replacement booking in its new scheduled cohort, so reports count scheduled booking attempts, not distinct sale orders. No-show rate requires a mature confirmed attempt with valid readiness on or before pickup start; retailer delay is excluded. No-show decision and recovery events have a separate event-date report.
-
-Trend rows show scheduled confirmed cohorts and their current collected/cancelled/no-show outcomes. **Actual collections** is a separate series based on actual successful collection event dates in each store timezone. Missing dates are zero-filled and dates are ordered. Notification cards use logical notification creation dates; native notification reports also permit actual processing-date filtering. Failed, queued, processed, retry-pending and invalidated events are separate. Processed does not prove customer inbox delivery. Historical exception and collection-security event counts are event activity, not unresolved incident totals. Current safe credential status has a manager-only report with no digest, salt, code, email body or credential identifier.
-
-Slot utilization uses the reservation engine's committed states (including historical collected/no-show bookings) and only unexpired temporary holds. Committed utilization is committed/capacity; effective utilization is (committed + effective holds)/capacity. Overall percentages divide total consumption by total configured bookable capacity. No arithmetic averaging of slot percentages is used. Closed slots are unavailable and excluded from bookable capacity; historical slot capacity is retained. Integrity issues and negative raw availability remain visible. The native live slot report evaluates hold expiry at the database statement's UTC time and is not a stored snapshot. Refresh a report after expiry to see new availability. Native pivots expose additive capacity/hold/committed totals so users can calculate ratios from totals; they do not expose additive percentage measures.
-
-Reporting menus for booking analysis, preparation, collection, workload, live slot utilization, notification status, historical exceptions, no-show history and sanitized collection security are manager-only. Existing operational lists remain available to authorized operators. Native export additionally requires Odoo's standard export permission. No custom spreadsheet engine is provided. The dashboard returns at most 12 upcoming/unresolved bookings, 100 slot details and 100 employee rows; native views provide full authorized navigation. At most 200 authorized locations and 20,000 selected slots are supported per request; narrow the period/location for larger calendars. Reporting is interactive operational analysis, not a historical snapshot warehouse or a production-load guarantee.
-
-Use `.test/run_phase_05.py` against a disposable database for regression. Actual commands/results, performance environment, browser screenshots and remaining verification limitations are in `.test/phase_05_*` and `.test/requirements_traceability.md`. Final customer packaging and publication checks belong to Phase 6.
+Support and demo: patelyash.gokul@gmail.com
