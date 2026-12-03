@@ -179,7 +179,8 @@ class Dashboard(models.AbstractModel):
             'ready': ('gt.pickup.booking', confirmed+[('state', '=', 'ready')]),
             'collected': ('gt.pickup.booking', confirmed+[('collected_count', '=', 1)]),
             'overdue': ('gt.pickup.booking', overdue),
-            'no_show': ('gt.pickup.booking', confirmed+[('state', '=', 'no_show')]),
+            'no_show': ('gt.pickup.booking', confirmed+[('state', '=', 'no_show'),
+                ('event_ids', 'not any', [('event_type', '=', 'no_show_recovered')])]),
             'cancelled': ('gt.pickup.booking', cohort+[('state', '=', 'cancelled')]),
             'holds': ('gt.pickup.booking', cohort+[('state', '=', 'held'), ('hold_expiry', '>', str(now))]),
             'exceptions': ('gt.pickup.booking', confirmed+exception),
@@ -217,7 +218,8 @@ class Dashboard(models.AbstractModel):
         no_show_eligible = mature+[('preparation_sample', '=', 1), ('report_ready_at', '!=', False)]
         no_show_eligible += [('ready_before_pickup', '=', 1)]
         no_show_denominator = bookings.search_count(no_show_eligible)
-        no_show_numerator = bookings.search_count(no_show_eligible+[('state', '=', 'no_show')])
+        no_show_numerator = bookings.search_count(no_show_eligible+[('state', '=', 'no_show'),
+            ('event_ids', 'not any', [('event_type', '=', 'no_show_recovered')])])
         slots = self.env['gt.pickup.slot'].with_context(active_test=False).search(self._domain(ranges, 'local_date'), limit=20001)
         if len(slots) > 20000:
             raise ValidationError(self.env._('Too many slots. Narrow the reporting period or location.'))

@@ -240,10 +240,11 @@ class TestReporting(PickupCase):
     def test_t304_t305_t306_t307_history_and_retailer_delay(self):
         b = self.booking('no_show')
         b._event('no_show', 'ready', 'no_show')
+        self.assertEqual(self.data()['kpis']['no_show'], 1)
         b._event('no_show_recovered', 'no_show', 'no_show')
         with at_time(b.end_datetime+timedelta(hours=1)):
             data = self.data()
-            self.assertEqual(data['kpis']['no_show'], 1)
+            self.assertEqual(data['kpis']['no_show'], 0)
             self.assertEqual(data['history']['no_show'], 1)
             self.assertEqual(data['history']['no_show_recovered'], 1)
             self.assertIsNone(data['collection']['no_show_rate'])
