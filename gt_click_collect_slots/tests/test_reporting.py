@@ -352,6 +352,18 @@ class TestReporting(PickupCase):
         exported = b.with_user(self.manager).export_data(['name', 'pickup_date', 'preparation_sample'])
         self.assertEqual(exported['datas'][0][0], b.name)
         self.assertNotIn('digest', b.with_user(self.manager).fields_get())
+        b.sale_order_id._portal_ensure_token()
+        for field in ('sale_order_id/access_token', 'sale_order_id/access_token@en_US',
+                      'notification_ids/mail_id/body_html'):
+            with self.assertRaises(AccessError):
+                b.with_user(self.manager).export_data([field])
+        for model, field in (
+                ('gt.pickup.notification', 'booking_id/sale_order_id/access_token'),
+                ('gt.pickup.slot.report', 'slot_id/booking_ids/sale_order_id/access_token'),
+                ('gt.pickup.event', 'booking_id/sale_order_id/access_token'),
+                ('gt.pickup.security.report', 'booking_id/sale_order_id/access_token')):
+            with self.assertRaises(AccessError):
+                self.env[model].with_user(self.manager).export_data([field])
         self.assertFalse(self.env['gt.pickup.otp'].with_user(self.manager).has_access('read'))
         report = self.env['gt.pickup.slot.report'].with_user(self.employee).search([('slot_id', '=', b.slot_id.id)])
         self.assertEqual(report.committed_count, 1)

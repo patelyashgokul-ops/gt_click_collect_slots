@@ -8,3 +8,4 @@ from . import preparation_stock
 from . import notification
 from . import reporting
 from . import slot_report
+from . import export_privacy
