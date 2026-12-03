@@ -69,6 +69,7 @@ class Booking(models.Model):
     no_show_review = fields.Boolean(compute='_compute_timing', search='_search_no_show_review')
     time_remaining = fields.Char(compute='_compute_timing')
 
+    @api.depends('preparation_issue', 'timing_issue', 'exception', 'sale_order_id.gt_pickup_exception')
     def _compute_exception_display(self):
         for b in self:
             reason = (b.preparation_issue or '').lower()
@@ -102,6 +103,8 @@ class Booking(models.Model):
         for booking in self:
             booking.preparation_deadline = booking.start_datetime - timedelta(minutes=booking.location_id.preparation_minutes)
 
+    @api.depends('state', 'slot_id.start_datetime', 'slot_id.end_datetime', 'location_id.grace_minutes',
+        'preparation_deadline', 'ready_datetime')
     def _compute_timing(self):
         now = fields.Datetime.now()
         for b in self:

@@ -5,3 +5,4 @@ from . import test_checkout_payment
 from . import test_checkout_http
 from . import test_preparation
 from . import test_preparation_http
+from . import test_preparation_desk

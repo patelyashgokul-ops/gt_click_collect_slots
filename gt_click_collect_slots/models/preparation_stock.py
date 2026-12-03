@@ -24,6 +24,8 @@ class Order(models.Model):
                 continue
             service = self.env['gt.pickup.booking'].sudo().with_company(order.company_id)
             service._order_lock(order.sudo())
+            bookings.invalidate_recordset()
+            bookings.checklist_ids.invalidate_recordset()
             for booking in bookings.filtered(lambda b: b.state in ('preparing', 'ready')).sorted('id'):
                 booking._op_lock()
                 booking._invalidate_preparation(reason)
@@ -44,7 +46,7 @@ class Order(models.Model):
 
     def write(self, vals):
         if {'state', 'warehouse_id', 'company_id', 'carrier_id', 'partner_shipping_id'}.intersection(vals):
-            if vals.get('state') == 'cancel' and any(o._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready')) for o in self):
+            if vals.get('state') == 'cancel' and any(o._gt_bookings().filtered(lambda b: b.state in ('held', 'booked', 'preparing', 'ready')) for o in self):
                 # Native _action_cancel already transitions bookings. Direct write must not strand them.
                 raise ValidationError('Use native sale order cancellation for managed pickup orders.')
             self._gt_before_stock_change('Native sale order identity or state changed; recheck preparation.')
