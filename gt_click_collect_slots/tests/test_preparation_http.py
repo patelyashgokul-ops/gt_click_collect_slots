@@ -3,12 +3,12 @@ import os
 import secrets
 from unittest.mock import patch
 from odoo.tests import HttpCase, tagged
-from .common import PickupFixtures
+from .common import PickupFixtures, PickupBrowserMixin
 from .preparation_common import preparation_fixture
 
 
 @tagged('post_install', '-at_install')
-class TestPreparationUI(HttpCase):
+class TestPreparationUI(PickupBrowserMixin, HttpCase):
     def test_t163_backend_preparation(self):
         key = patch.dict(os.environ, {'GT_PICKUP_OTP_SECRET': secrets.token_hex(32)})
         key.start()
