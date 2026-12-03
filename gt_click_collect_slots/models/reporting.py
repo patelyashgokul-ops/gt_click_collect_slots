@@ -66,6 +66,21 @@ class Dashboard(models.AbstractModel):
     _name = 'gt.pickup.dashboard'
     _description = 'Click & Collect operations analytics'
 
+    def _midnight(self, tz, day):
+        """Earliest real instant of a local day, including midnight DST changes."""
+        midnight = datetime.combine(day, time())
+        for minute in range(1441):
+            candidate = midnight+timedelta(minutes=minute)
+            try:
+                instant = tz.localize(candidate, is_dst=None)
+            except pytz.NonExistentTimeError:
+                continue
+            except pytz.AmbiguousTimeError:
+                instant = min(tz.localize(candidate, is_dst=True).astimezone(pytz.UTC),
+                    tz.localize(candidate, is_dst=False).astimezone(pytz.UTC))
+            return instant.astimezone(pytz.UTC).replace(tzinfo=None)
+        raise ValidationError(self.env._('Could not resolve this store-local reporting date.'))
+
     def _scope(self, filters):
         if not self.env.user.has_group('gt_click_collect_slots.group_operator'):
             raise AccessError(self.env._('Pickup operator access is required.'))
@@ -117,8 +132,8 @@ class Dashboard(models.AbstractModel):
                 start = today-timedelta(days=int(period[:-4])-1)
             elif period == 'custom':
                 start, end = self._dates(filters)
-            utc_start = tz.localize(datetime.combine(start, time()), is_dst=False).astimezone(pytz.UTC).replace(tzinfo=None)
-            utc_end = tz.localize(datetime.combine(end+timedelta(days=1), time()), is_dst=False).astimezone(pytz.UTC).replace(tzinfo=None)
+            utc_start = self._midnight(tz, start)
+            utc_end = self._midnight(tz, end+timedelta(days=1))
             ranges.append((loc, start, end, utc_start, utc_end))
         if period == 'custom':
             self._dates(filters)  # Validate even when there are no authorized stores.

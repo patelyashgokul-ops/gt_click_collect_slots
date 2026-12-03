@@ -29,6 +29,17 @@ export class PickupDashboard extends Component {
         ];
         this.periods = [["today", _t("Today")], ["tomorrow", _t("Tomorrow")], ["week", _t("This week")],
             ["month", _t("This month")], ["7days", _t("Last 7 days")], ["30days", _t("Last 30 days")], ["custom", _t("Custom range")]];
+        this.labels = {
+            booked: _t("Awaiting preparation"), preparing: _t("Preparing"), ready: _t("Ready for collection"),
+            collected: _t("Collected"), no_show: _t("No-show"), held: _t("Checkout hold"), cancelled: _t("Cancelled"),
+            expired: _t("Expired"), active: _t("Active"), locked: _t("Locked"), invalidated: _t("Invalidated"),
+            consumed: _t("Consumed"), created: _t("Created"), queued: _t("Mail queued"), processed: _t("Mail processing completed"),
+            failed: _t("Failed"), retry_pending: _t("Retry pending"), disabled: _t("Disabled"), unavailable: _t("Unavailable"),
+            exception: _t("Review required"), shortage: _t("Stock shortage"), available: _t("Stock prepared"),
+            preparation: _t("Preparation required"), no_show_recovered: _t("No-show recoveries"),
+            verification_failed: _t("Failed verification events"), credential_locked: _t("Credential lock events"),
+            credential_regenerated: _t("Authorized replacements"), native_handover_failed: _t("Native handover failures"),
+        };
         onWillStart(() => this.refresh());
         onWillUnmount(() => { this.sequence++; });
     }
@@ -38,6 +49,7 @@ export class PickupDashboard extends Component {
     date(value) { return formatDate(deserializeDate(value)); }
     timestamp(value) { return formatDateTime(deserializeDateTime(value)); }
     entries(value) { return Object.entries(value || {}); }
+    status(value) { return this.labels[value] || value; }
     async change(event) {
         const key = event.target.name;
         this.state.filters[key] = key.endsWith("_id") ? Number(event.target.value) || false : event.target.value;

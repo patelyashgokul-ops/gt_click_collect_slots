@@ -27,12 +27,6 @@ class SlotReport(models.Model):
     def init(self):
         tools.drop_view_if_exists(self.env.cr, self._table)
         self.env.cr.execute('''CREATE VIEW gt_pickup_slot_report AS
-            WITH usage AS (
-                SELECT slot_id,
-                    count(*) FILTER (WHERE state='held' AND hold_expiry > timezone('UTC', statement_timestamp())) AS holds,
-                    count(*) FILTER (WHERE state IN ('booked','preparing','ready','collected','no_show')) AS committed
-                FROM gt_pickup_booking GROUP BY slot_id
-            )
             SELECT s.id, s.id AS slot_id, s.location_id, s.company_id, s.local_date,
                 s.start_datetime, s.end_datetime,
                 CASE WHEN s.active THEN s.capacity ELSE 0 END AS capacity,
@@ -42,7 +36,11 @@ class SlotReport(models.Model):
                 s.active AND COALESCE(u.holds,0)+COALESCE(u.committed,0)>=s.capacity AS full,
                 (s.capacity<=0 OR COALESCE(u.holds,0)+COALESCE(u.committed,0)>s.capacity
                     OR (NOT s.active AND COALESCE(u.holds,0)+COALESCE(u.committed,0)>0)) AS integrity_issue
-            FROM gt_pickup_slot s LEFT JOIN usage u ON u.slot_id=s.id''')
+            FROM gt_pickup_slot s LEFT JOIN LATERAL (
+                SELECT count(*) FILTER (WHERE b.state='held' AND b.hold_expiry > timezone('UTC', statement_timestamp())) AS holds,
+                    count(*) FILTER (WHERE b.state IN ('booked','preparing','ready','collected','no_show')) AS committed
+                FROM gt_pickup_booking b WHERE b.slot_id=s.id
+            ) u ON TRUE''')
 
     def create(self, vals_list):
         raise AccessError(self.env._('Slot reports are read only.'))
