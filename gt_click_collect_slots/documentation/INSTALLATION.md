@@ -29,7 +29,7 @@ Restart all processes after configuration. Missing/short configuration blocks
 code issuance and collection with a configuration error; there is no fallback.
 
 For rotation, pause collection and stop all workers, replace the shared secret,
-and restart all workers together. Run **Pickup credential expiry and reminders**
+and restart all workers together. Run **Pickup: credential expiry and reminders**
 maintenance (the scheduled action's display name may be localized). Old-key
 verification and sending are immediately rejected. Managers regenerate codes
 for eligible ready bookings; old codes never reactivate. Do not mix old/new keys.
