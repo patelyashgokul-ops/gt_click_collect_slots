@@ -63,6 +63,22 @@ class Slot(models.Model):
             self._generate(location)
 
     @api.model
+    def _available(self, order, location):
+        self.env['gt.pickup.booking']._authorize(location)
+        order.check_access('read')
+        candidates = self.search([('location_id', '=', location.id), ('start_datetime', '>=', fields.Datetime.now())], limit=2000)
+        result = self.browse()
+        for slot in candidates:
+            try:
+                self.env['gt.pickup.booking']._validate(order, slot)
+            except ValidationError:
+                continue
+            slot._counts()
+            if slot.available_capacity:
+                result |= slot
+        return result
+
+    @api.model
     def _generate(self, location):
         location._lock()
         tz = pytz.timezone(location.timezone)
@@ -264,6 +280,21 @@ class Booking(models.Model):
         if expiry > self.hold_expiry:
             super(Booking, self).write({'hold_expiry': expiry})
             self._event('hold_extended', 'held', 'held')
+
+    def _release(self, reason):
+        if self.state != 'held':
+            raise ValidationError('Only holds may be released.')
+        return self._cancel(reason)
+
+    def _revalidate(self):
+        self._locked()
+        self._validate(self.sale_order_id, self.slot_id, confirmation=self.state in COMMITTED)
+        if self.state == 'held' and self.hold_expiry <= fields.Datetime.now():
+            raise ValidationError('Hold has expired.')
+        self.slot_id._counts()
+        if self.slot_id.held_count+self.slot_id.committed_count > self.slot_id.capacity:
+            raise ValidationError('Capacity invariant violated.')
+        return True
 
     def _expire_locked(self):
         if self.state == 'held' and self.hold_expiry <= fields.Datetime.now():

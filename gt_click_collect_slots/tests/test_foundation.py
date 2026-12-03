@@ -10,8 +10,9 @@ class TestFoundation(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        warehouse = cls.env['stock.warehouse'].create({'name': 'Pickup test warehouse', 'code': 'TCC', 'company_id': cls.env.company.id})
         cls.location = cls.env['gt.pickup.location'].create({
-            'name': 'Test pickup', 'warehouse_id': cls.env['stock.warehouse'].search([('company_id', '=', cls.env.company.id)], limit=1).id,
+            'name': 'Test pickup', 'warehouse_id': warehouse.id,
             'company_id': cls.env.company.id, 'preparation_minutes': 0, 'horizon_days': 2,
         })
         cls.schedule = cls.env['gt.pickup.schedule'].create({

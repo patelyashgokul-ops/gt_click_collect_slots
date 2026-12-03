@@ -46,6 +46,16 @@ class Location(models.Model):
             self.env.cr.execute('UPDATE gt_pickup_location SET revision=revision+1 WHERE id=%s', [location.id])
         self.invalidate_recordset()
 
+    def _audit_configuration(self, kind):
+        for r in self:
+            self.env['gt.pickup.event']._append({'company_id': r.company_id.id, 'location_id': r.id, 'event_type': kind})
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records._audit_configuration('policy_created')
+        return records
+
     @api.constrains('slot_minutes', 'capacity', 'preparation_minutes', 'horizon_days', 'hold_minutes', 'cutoff_minutes', 'grace_minutes', 'website_ids', 'company_id', 'warehouse_id')
     def _validate_policy(self):
         for r in self:
@@ -90,7 +100,9 @@ class Schedule(models.Model):
     def create(self, vals_list):
         self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))._lock()
         self._guard_bookings([v['location_id'] for v in vals_list])
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        records.location_id._audit_configuration('schedule_created')
+        return records
 
     def _guard_bookings(self, location_ids):
         if self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', location_ids), ('state', 'not in', ['cancelled', 'expired'])]):
@@ -99,7 +111,9 @@ class Schedule(models.Model):
     def write(self, vals):
         (self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', [])))._lock()
         self._guard_bookings(self.location_id.ids + ([vals['location_id']] if vals.get('location_id') else []))
-        return super().write(vals)
+        result = super().write(vals)
+        self.location_id._audit_configuration('schedule_changed')
+        return result
 
     @api.constrains('location_id', 'weekday', 'opening_minute', 'closing_minute', 'capacity_override', 'active')
     def _validate_interval(self):
@@ -137,9 +151,13 @@ class Closure(models.Model):
     def create(self, vals_list):
         self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))._lock()
         self.env['gt.pickup.schedule']._guard_bookings([v['location_id'] for v in vals_list])
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        records.location_id._audit_configuration('closure_created')
+        return records
 
     def write(self, vals):
         (self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', [])))._lock()
         self.env['gt.pickup.schedule']._guard_bookings(self.location_id.ids + ([vals['location_id']] if vals.get('location_id') else []))
-        return super().write(vals)
+        result = super().write(vals)
+        self.location_id._audit_configuration('closure_changed')
+        return result
