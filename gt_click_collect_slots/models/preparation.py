@@ -194,6 +194,10 @@ class Booking(models.Model):
                     or move in upstream and (move.location_dest_id.usage != 'internal'
                         or not move.location_dest_id._child_of(warehouse.view_location_id))):
                 errors.append('Unsupported inventory route or inconsistent warehouse operation.')
+        final_source = (warehouse.lot_stock_id if warehouse.delivery_steps == 'ship_only'
+            else warehouse.wh_output_stock_loc_id)
+        if any(not m.location_id._child_of(final_source) for m in finals):
+            errors.append('Unsupported inventory route: final handover source does not match warehouse delivery steps.')
         if any(m.state == 'done' for m in finals):
             errors.append('Unexpected completed customer handover.')
         if any(m.state != 'done' for m in upstream):
@@ -224,6 +228,19 @@ class Booking(models.Model):
                 problems.append('Missing native stock operations.')
             if unit.compare(represented, required) != 0:
                 problems.append('Native handover demand does not match the complete sale quantity.')
+            required_stages = self.env['stock.picking.type']
+            if warehouse.delivery_steps in ('pick_ship', 'pick_pack_ship'):
+                required_stages |= warehouse.pick_type_id
+            if warehouse.delivery_steps == 'pick_pack_ship':
+                required_stages |= warehouse.pack_type_id
+            for stage in required_stages:
+                stage_moves = upstream.filtered(lambda m: m.picking_type_id == stage
+                    and m.product_id == product and m.sale_line_id == line and m.state != 'cancel')
+                completed = sum(m.quantity_product_uom for m in stage_moves if m.state == 'done')
+                if not stage_moves:
+                    problems.append('Unsupported inventory route: missing required native preparation stage.')
+                elif unit.compare(completed, required) < 0:
+                    problems.append('Required internal preparation is incomplete.')
             for move in moves:
                 for ml in move.move_line_ids:
                     qty = ml.uom_id._compute_quantity(ml.quantity, unit)

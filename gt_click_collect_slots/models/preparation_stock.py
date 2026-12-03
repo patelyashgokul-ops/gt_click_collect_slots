@@ -15,9 +15,15 @@ class Order(models.Model):
         for order in self.sorted('id'):
             if not order._gt_managed_lifecycle():
                 continue
+            bookings = order._gt_bookings().filtered(lambda b: b.state in ('booked', 'preparing', 'ready'))
+            # Native checkout temporarily recomputes shipping identity while
+            # switching carrier. Phase 2 owns draft/held locks; never flush that
+            # intermediate identity from a preparation hook.
+            if not bookings:
+                continue
             service = self.env['gt.pickup.booking'].sudo().with_company(order.company_id)
             service._order_lock(order.sudo())
-            for booking in order._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready')).sorted('id'):
+            for booking in bookings.filtered(lambda b: b.state in ('preparing', 'ready')).sorted('id'):
                 booking._op_lock()
                 booking._invalidate_preparation(reason)
 
