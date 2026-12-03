@@ -25,7 +25,9 @@ class TestCollectionHttp(HttpCase):
         cls.order.partner_id.email = 'portal-collection@example.invalid'
         cls.order.company_id.email = 'pickup-store@example.invalid'
         cls.customer = new_test_user(cls.env['res.users'].with_context(no_reset_password=True).env, login='pickup_customer_a', groups='base.group_portal', partner_id=cls.order.partner_id.id)
-        cls.other = new_test_user(cls.env['res.users'].with_context(no_reset_password=True).env, login='pickup_customer_b', groups='base.group_portal')
+        cls.other_booking, cls.other_line, _slots = preparation_fixture(cls.env, website=cls.website)
+        cls.other = new_test_user(cls.env['res.users'].with_context(no_reset_password=True).env, login='pickup_customer_b', groups='base.group_portal', partner_id=cls.other_booking.partner_id.id)
+        cls.other_booking.partner_id.email = 'portal-collection-b@example.invalid'
         cls.order.partner_id.email = 'portal-collection@example.invalid'
         cls.employee = cls.factory.user(login='pickup_collection_browser', sales=True)
         cls.employee.group_ids += cls.env.ref('stock.group_stock_user')
@@ -49,8 +51,12 @@ class TestCollectionHttp(HttpCase):
         self.assertIn(self.booking.name, response.text)
         self.assertNotIn('004281', response.text)
         self.assertNotIn(self.booking._current_credential().digest, response.text)
+        self.assertNotIn(self.other_booking.name, self.url_open('/my/orders/%s' % self.other_booking.sale_order_id.id).text)
         self.authenticate(self.other.login, 'unused')
         self.assertNotIn(self.booking.name, self.url_open(path).text)
+        own_b = self.url_open('/my/orders/%s' % self.other_booking.sale_order_id.id)
+        self.assertEqual(own_b.status_code, 200)
+        self.assertIn(self.other_booking.name, own_b.text)
         self.authenticate(None, None)
         token = self.order._portal_ensure_token()
         self.assertEqual(self.url_open(path, params={'access_token': token}).status_code, 200)
