@@ -2,7 +2,7 @@
 from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
-from odoo.tools import email_normalize
+from odoo.tools import email_normalize, format_datetime
 
 
 class Notification(models.Model):
@@ -185,6 +185,10 @@ class Notification(models.Model):
 
 class Booking(models.Model):
     _inherit = 'gt.pickup.booking'
+
+    def _customer_collected_time(self):
+        self.ensure_one()
+        return format_datetime(self.env, self.collected_datetime, tz=self.location_id.timezone) if self.collected_datetime else ''
 
     def _customer_pickup_status(self):
         self.ensure_one()

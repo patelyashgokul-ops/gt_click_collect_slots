@@ -43,7 +43,7 @@
   </template>
   <template id="booking_details">
     <t t-set="booking" t-value="order._gt_bookings().filtered(lambda b: b.company_id == order.company_id and b.sale_order_id == order and b.website_id == order.website_id)[:1]"/>
-    <section t-if="order._gt_requires_slot()" class="card p-3 my-3" aria-label="Pickup booking">
+    <section t-if="booking or order._gt_requires_slot()" class="card p-3 my-3" aria-label="Pickup booking">
       <h4>Pickup details</h4>
       <p t-if="order.gt_pickup_exception or (booking and booking.exception)" class="alert alert-warning">Your order exists, but your pickup time is not confirmed. The store will review pickup scheduling. Please contact the store before travelling.</p>
       <t t-elif="booking and booking.state in ('booked', 'preparing', 'ready', 'collected', 'no_show', 'cancelled')">
@@ -55,7 +55,7 @@
           <dt class="col-sm-4">Address</dt><dd class="col-sm-8" t-out="booking.warehouse_id.partner_id.contact_address"/>
           <dt class="col-sm-4">Store local time</dt><dd class="col-sm-8" t-out="booking.local_pickup_time"/>
           <dt class="col-sm-4">Status</dt><dd class="col-sm-8" t-out="booking._customer_pickup_status()"/>
-          <dt t-if="booking.state == 'collected'" class="col-sm-4">Collected at</dt><dd t-if="booking.state == 'collected'" class="col-sm-8"><span t-field="booking.collected_datetime"/></dd>
+          <dt t-if="booking.state == 'collected'" class="col-sm-4">Collected at (store local time)</dt><dd t-if="booking.state == 'collected'" class="col-sm-8" t-out="booking._customer_collected_time()"/>
           <dt class="col-sm-4">Store timezone</dt><dd class="col-sm-8" t-out="booking.location_id.timezone"/>
         </dl>
         <p t-if="order.website_id.gt_show_instructions" t-out="booking.location_id.instructions"/>

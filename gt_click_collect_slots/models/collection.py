@@ -193,6 +193,8 @@ class Booking(models.Model):
         result = super()._event(kind, previous, new, old_slot=old_slot, reason=reason)
         notification = {'confirmed': 'booking', 'rescheduled': 'rescheduled',
                         'cancelled': 'cancelled', 'exception': 'review'}.get(kind)
+        if notification in ('booking', 'rescheduled', 'cancelled') and not self.booked_datetime:
+            notification = None
         if notification:
             event = self.env['gt.pickup.event'].sudo().search([('booking_id', '=', self.id)], order='id desc', limit=1)
             self.env['gt.pickup.notification']._obsolete(self)

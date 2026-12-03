@@ -57,6 +57,12 @@ class TestCollectionHttp(HttpCase):
         self.assertNotIn(self.booking.name, self.url_open(path, params={'access_token': 'forged'}).text)
         # Credential records never receive portal CRUD grants.
         self.assertFalse(self.env['gt.pickup.otp'].with_user(self.customer).has_access('read'))
+        self.assertFalse(self.booking.with_user(self.employee)._collect('004281'))
+        response = self.url_open(path, params={'access_token': token})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Collected at (store local time)', response.text)
+        self.assertIn(self.booking._customer_collected_time(), response.text)
+        self.assertNotIn('004281', response.text)
 
     def test_collection_rpc_boundaries(self):
         self.make_ready()
