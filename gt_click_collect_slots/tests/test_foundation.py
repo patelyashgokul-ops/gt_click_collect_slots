@@ -247,4 +247,5 @@ class TestFoundation(TransactionCase):
         user = self._operator()
         self.location.operator_ids = user
         company = self.env['res.company'].create({'name': 'Isolated company'})
-        self.assertFalse(self.env['gt.pickup.location'].with_user(user).with_context(allowed_company_ids=[company.id]).search([]))
+        with self.assertRaises(AccessError):
+            self.env['gt.pickup.location'].with_user(user).with_context(allowed_company_ids=[company.id]).search([])

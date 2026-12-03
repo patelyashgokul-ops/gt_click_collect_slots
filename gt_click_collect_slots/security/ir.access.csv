@@ -1,0 +1,19 @@
+id,name,model_id,group_id/id,operation,domain
+location_company,location company boundary,gt.pickup.location,,crud,"[('company_id', 'in', company_ids)]"
+location_operator,location operator,gt.pickup.location,group_operator,r,"['|', ('operator_ids', 'in', [user.id]), ('manager_id', '=', user.id)]"
+location_manager,location manager,gt.pickup.location,group_manager,cru,
+schedule_company,schedule company boundary,gt.pickup.schedule,,crud,"[('company_id', 'in', company_ids)]"
+schedule_operator,schedule operator,gt.pickup.schedule,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
+schedule_manager,schedule manager,gt.pickup.schedule,group_manager,cru,
+closure_company,closure company boundary,gt.pickup.closure,,crud,"[('company_id', 'in', company_ids)]"
+closure_operator,closure operator,gt.pickup.closure,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
+closure_manager,closure manager,gt.pickup.closure,group_manager,cru,
+slot_company,slot company boundary,gt.pickup.slot,,crud,"[('company_id', 'in', company_ids)]"
+slot_operator,slot operator,gt.pickup.slot,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
+slot_manager,slot manager,gt.pickup.slot,group_manager,r,
+booking_company,booking company boundary,gt.pickup.booking,,crud,"[('company_id', 'in', company_ids)]"
+booking_operator,booking operator,gt.pickup.booking,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
+booking_manager,booking manager,gt.pickup.booking,group_manager,r,
+event_company,event company boundary,gt.pickup.event,,crud,"[('company_id', 'in', company_ids)]"
+event_operator,event operator,gt.pickup.event,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
+event_manager,event manager,gt.pickup.event,group_manager,r,

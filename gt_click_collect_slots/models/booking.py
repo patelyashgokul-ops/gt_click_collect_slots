@@ -20,14 +20,18 @@ class Slot(models.Model):
     local_date = fields.Date(required=True, index=True)
     capacity = fields.Integer(required=True)
     active = fields.Boolean(default=True)
-    held_count = fields.Integer(compute='_counts')
-    committed_count = fields.Integer(compute='_counts')
-    available_capacity = fields.Integer(compute='_counts')
-    utilization = fields.Float(compute='_counts')
+    held_count = fields.Integer(compute='_compute_counts')
+    committed_count = fields.Integer(compute='_compute_counts')
+    available_capacity = fields.Integer(compute='_compute_counts')
+    utilization = fields.Float(compute='_compute_counts')
     revision = fields.Integer(readonly=True)
     _identity = models.Constraint('UNIQUE(location_id, start_datetime, end_datetime)', 'Duplicate slot.')
 
     def _counts(self):
+        self.invalidate_recordset(['held_count', 'committed_count', 'available_capacity', 'utilization'])
+        self.mapped('available_capacity')
+
+    def _compute_counts(self):
         now = fields.Datetime.now()
         for r in self:
             bookings = self.env['gt.pickup.booking'].sudo().search([('slot_id', '=', r.id)])
