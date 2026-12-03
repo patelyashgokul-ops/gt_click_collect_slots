@@ -120,6 +120,8 @@ class Dashboard(models.AbstractModel):
 
     def _dates(self, filters):
         try:
+            if any(type(filters.get(key)) is not str or len(filters[key]) != 10 for key in ('date_from', 'date_to')):
+                raise ValueError()
             start, end = (fields.Date.to_date(filters.get(k)) for k in ('date_from', 'date_to'))
             if not start or not end or not 0 <= (end-start).days <= 365:
                 raise ValueError()

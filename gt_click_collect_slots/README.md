@@ -12,7 +12,7 @@ Customers choose their store through native Click & Collect, then reserve a gene
 
 Native sale confirmation commits the booking, including native zero-value checkout and supported pending pay-on-site transactions. Partial authorization and ordinary pending payments follow native rules. A late payment attempts capacity reacquisition at the requested time; if it cannot succeed, the native order/payment are retained and a scheduling exception blocks outbound customer handover. Managers with native sale-order access use **Scheduling review → Pickup scheduling → Assign pickup time** to choose an eligible time and give a resolution reason. Capacity cannot be overridden. Recovery also supports a committed order without an original reservation.
 
-Confirmation and authorized native portal orders show accurate pickup details. Authorized customers can reschedule booked pickups at the same store, before the cutoff, when enabled. Native sale cancellation cancels eligible held/booked reservations. These flows create no extra orders, payments or stock reservations. Preparation and readiness are described below. Notifications, OTP, complete portal dashboards and secure collection remain later phases. This development addon is not ready for production publication.
+Confirmation and authorized native portal orders show accurate pickup details. Authorized customers can reschedule booked pickups at the same store, before the cutoff, when enabled. Native sale cancellation cancels eligible held/booked reservations. These flows create no extra orders, payments or stock reservations. Preparation and readiness are described below. Secure collection and customer notifications are described below. This development addon is not ready for production publication.
 
 Phase 2 implementation, test commands and limitations are recorded in `.test/phase_02_report.md`, `.test/phase_02_test_results.txt` and `.test/requirements_traceability.md`.
 
@@ -62,7 +62,7 @@ Generation runs every 15 minutes on a fresh installation, rotating through five 
 
 ## Integration boundary for later phases
 
-Phase 3 adds preparation, assignment and stock readiness. OTP-based handover, customer notifications, a complete portal dashboard and analytics remain future work. Final customer handover now fails closed for explicitly managed orders. The complete commercial product is not ready to publish.
+Preparation, assignment, stock readiness, secure collection, notifications, portal information and management reporting extend the scheduling foundation. Final customer handover now fails closed for explicitly managed orders. The complete commercial product is not ready to publish.
 
 Controllers derive the current order from native session/token ownership before using a narrowly scoped system service. Never accept arbitrary customer/order/website/warehouse identifiers as authorization. Booking confirmation requires an eligible native sale-state in-store order; it never fabricates settlement.
 
@@ -85,7 +85,7 @@ Supported routes are the warehouse's standard one-step, pick/ship and pick/pack/
 
 Unreservation, cancellation, tracking/quantity amendments and relevant native inventory changes invalidate readiness and physical checks. Historical readiness timestamps and append-only events remain available. A bounded review cron rotates through active bookings; server-time overdue filters remain accurate independently of cron timing. Preparation delay is separate from customer pickup delay. Only an order currently ready before its original pickup start can enter no-show review after the slot and grace period. Manager no-show decisions do not change stock/payment/sale state. Recovery keeps the original no-show booking and slot consumption, atomically acquires a new slot and requires preparation again.
 
-Native stock finalization, validation wizards, direct move completion and protected ORM transitions reject managed final handover. Internal transfers, unmanaged deliveries/pickups and inbound customer returns retain native behavior. `_after_ready` and `_after_readiness_invalidated` are private Phase 4 integration points. There is no OTP, customer ready email or collection bypass in this version. **This addon is not ready for production publication.** See `.test/phase_03_report.md` for actual verification status and remaining limitations.
+Native stock finalization, validation wizards, direct move completion and protected ORM transitions reject managed final handover. Internal transfers, unmanaged deliveries/pickups and inbound customer returns retain native behavior. `_after_ready` and `_after_readiness_invalidated` are private Phase 4 integration points. OTP and customer ready email use the protected collection services described below. **This addon is not ready for production publication.** See `.test/phase_03_report.md` for actual verification status and remaining limitations.
 
 
 ## Secure collection deployment (Phase 4)

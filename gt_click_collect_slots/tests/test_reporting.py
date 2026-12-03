@@ -1,6 +1,7 @@
 """Deterministic reporting computations and real access rules. T261-T340 mapping in .test."""
 from datetime import datetime, timedelta
 import json
+from unittest.mock import patch
 
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
@@ -267,13 +268,22 @@ class TestReporting(PickupCase):
         b, line, slots = preparation_fixture(self.env)
         b.location_id.write({'operator_ids': [(6, 0, self.employee.ids)], 'manager_id': self.manager.id})
         b = b.with_user(self.employee)
-        b.action_claim(); b.action_start_preparation(); b.action_complete_checks(); b.action_mark_ready()
+        b.action_claim(); b.action_start_preparation(); b.action_complete_checks()
+        with patch('odoo.addons.gt_click_collect_slots.models.collection.secrets.randbelow', return_value=5821):
+            b.action_mark_ready()
         credential = b._current_credential()
         payload = json.dumps(self.service.get_dashboard({'location_id': b.location_id.id}))
         self.assertNotIn(credential.digest, payload)
         for field in ('digest', 'salt', 'body_html', 'access_token', 'mail_id'):
             self.assertNotIn('"'+field+'"', payload)
         self.assertEqual(b.preparation_sample, 1)
+        self.assertFalse(b._collect('005821'))
+        result = self.service.get_dashboard({'location_id': b.location_id.id})
+        self.assertEqual(result['kpis']['collected'], 1)
+        self.assertEqual(line.move_ids.state, 'done')
+        self.assertEqual(result['security'], {'consumed': 1})
+        with self.assertRaises(AccessError):
+            self.env['gt.pickup.security.report'].with_user(self.employee).search_count([])
 
     def test_t319_t320_drilldown_filters(self):
         self.booking('preparing', assigned_user_id=self.employee.id)

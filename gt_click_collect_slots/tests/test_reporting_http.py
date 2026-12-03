@@ -1,11 +1,21 @@
 """Real Chromium dashboard/native report smoke and direct RPC authorization."""
-import json
+from unittest.mock import patch
 from odoo.tests import HttpCase, tagged
+from odoo.tests.common import ChromeBrowser
 from .common import PickupFixtures
 
 
 @tagged('post_install', '-at_install')
 class TestReportingHttp(HttpCase):
+    def browser_js(self, *args, **kwargs):
+        run = ChromeBrowser._wait_code_ok
+        def capture(browser, *values, **options):
+            result = run(browser, *values, **options)
+            browser.take_screenshot(prefix='phase05_').result(timeout=20)
+            return result
+        with patch.object(ChromeBrowser, '_wait_code_ok', capture):
+            return super().browser_js(*args, **kwargs)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -85,3 +95,20 @@ class TestReportingHttp(HttpCase):
                 console.log('test successful');
             })().catch(e=>console.error(e));
             """, login=self.manager.login, timeout=180)
+
+    def test_t337_mobile_dashboard(self):
+        self.browser_size = '390x844'
+        self.browser_js('/odoo/action-gt_click_collect_slots.action_dashboard', """
+        (async () => {
+            for(let i=0;i<400;i++) {
+                const root=document.querySelector('.gt-dashboard');
+                if(root && root.querySelector('.gt-kpi-total strong')) {
+                    if(root.scrollWidth > root.clientWidth+2) throw new Error('Dashboard overflows mobile width');
+                    if(getComputedStyle(root.querySelector('.gt-grid')).gridTemplateColumns.split(' ').length !== 1) throw new Error('Mobile grid did not collapse');
+                    console.log('test successful'); return;
+                }
+                await new Promise(r=>setTimeout(r,100));
+            }
+            throw new Error('Mobile dashboard did not load');
+        })().catch(e=>console.error(e));
+        """, login=self.manager.login, timeout=180)
