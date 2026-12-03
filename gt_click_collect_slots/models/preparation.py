@@ -45,6 +45,11 @@ class Booking(models.Model):
     operational_notes = fields.Text(readonly=True)
     preparation_issue = fields.Text(readonly=True)
     timing_issue = fields.Char(readonly=True)
+    exception_type = fields.Char(compute='_compute_exception_display')
+    exception_severity = fields.Selection([('warning', 'Warning'), ('high', 'High'), ('critical', 'Critical')],
+        compute='_compute_exception_display')
+    exception_status = fields.Selection([('open', 'Needs resolution'), ('clear', 'No active issue')],
+        compute='_compute_exception_display')
     issue_since = fields.Datetime(readonly=True)
     operations_checked_at = fields.Datetime(default='1970-01-01', readonly=True, index=True)
     no_show_at = fields.Datetime(readonly=True)
@@ -63,6 +68,34 @@ class Booking(models.Model):
     pickup_overdue = fields.Boolean(compute='_compute_timing', search='_search_pickup_overdue')
     no_show_review = fields.Boolean(compute='_compute_timing', search='_search_no_show_review')
     time_remaining = fields.Char(compute='_compute_timing')
+
+    def _compute_exception_display(self):
+        for b in self:
+            reason = (b.preparation_issue or '').lower()
+            kind, severity = False, False
+            if b.exception or b.sale_order_id.gt_pickup_exception:
+                kind, severity = 'Scheduling exception', 'high'
+            elif 'unexpected completed' in reason:
+                kind, severity = 'Unexpected completed handover', 'critical'
+            elif 'unsupported' in reason:
+                kind, severity = 'Unsupported inventory route or product', 'high'
+            elif 'warehouse' in reason or 'company' in reason:
+                kind, severity = 'Store or company inconsistency', 'high'
+            elif 'missing native' in reason:
+                kind, severity = 'Missing native stock operations', 'high'
+            elif 'tracking' in reason or 'serial' in reason or 'lot/' in reason:
+                kind, severity = 'Stock tracking inconsistency', 'high'
+            elif 'stock shortage' in reason:
+                kind, severity = 'Stock shortage', 'warning'
+            elif 'internal preparation' in reason or 'push rules' in reason:
+                kind, severity = 'Internal preparation incomplete', 'warning'
+            elif reason:
+                kind, severity = 'Preparation revalidation required', 'warning'
+            elif b.timing_issue:
+                kind, severity = b.timing_issue, 'warning'
+            b.exception_type = kind
+            b.exception_severity = severity
+            b.exception_status = 'open' if kind else 'clear'
 
     @api.depends('slot_id.start_datetime', 'location_id.preparation_minutes')
     def _compute_deadline(self):
