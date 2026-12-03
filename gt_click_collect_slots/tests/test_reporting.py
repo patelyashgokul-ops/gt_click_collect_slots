@@ -19,6 +19,8 @@ class TestReporting(PickupCase):
         cls.manager = cls.factory.user(login='report_manager', manager=True, sales=True)
         cls.other = cls.factory.user(login='report_store_b', sales=True)
         cls.employee.group_ids += cls.env.ref('stock.group_stock_user')
+        for user in cls.employee | cls.manager:
+            user.group_ids += cls.env.ref('base.group_allow_export')
         cls.location.write({'operator_ids': [(6, 0, cls.employee.ids)], 'manager_id': cls.manager.id})
         cls.other_location = cls.factory.location(cls.factory.warehouse(code='RPB'))
         cls.other_location.operator_ids = cls.other
@@ -256,7 +258,7 @@ class TestReporting(PickupCase):
         b = self.booking()
         event = self.env['gt.pickup.notification']._queue(b, 'booking', 'report-key')
         self.env['gt.pickup.notification']._queue(b, 'booking', 'report-key')
-        event._update({'state': 'failed'})
+        event._update({'state': 'failed', 'created_at': fields.Datetime.now()})
         data = self.data()
         self.assertEqual(data['kpis']['failures'], 1)
         self.assertEqual(data['notifications'], {'failed': 1})
@@ -344,5 +346,6 @@ class TestReporting(PickupCase):
         b._op_write({'slot_id': self.slots[3].id})
         b._event('rescheduled', 'booked', 'booked', old_slot=old)
         self.assertEqual(self.data()['kpis']['total'], 1)
-        self.assertEqual(b.event_ids[0].previous_slot_id, old)
-        self.assertEqual(b.event_ids[0].new_slot_id, b.slot_id)
+        event = self.env['gt.pickup.event'].search([('booking_id', '=', b.id), ('event_type', '=', 'rescheduled')], limit=1)
+        self.assertEqual(event.previous_slot_id, old)
+        self.assertEqual(event.new_slot_id, b.slot_id)
