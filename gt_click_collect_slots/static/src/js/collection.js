@@ -11,7 +11,7 @@ class CollectionInput extends Component {
         <input id="gt-collection-code" class="form-control mb-3" type="password"
             inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"
             autocorrect="off" autocapitalize="off" spellcheck="false"
-            t-model="this.state.code" t-att-disabled="this.state.busy"/>
+            t-att-value="this.state.code" t-on-input="this.onInput" t-att-disabled="this.state.busy"/>
         <p class="text-muted">Ask the customer for the code in their current collection email.</p>
         <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy || this.state.code.length !== 6"
             t-on-click="this.collect">Verify and Collect</button>
@@ -20,6 +20,9 @@ class CollectionInput extends Component {
     setup() {
         this.orm = useService("orm");
         this.state = proxy({ code: "", busy: false, message: "" });
+    }
+    onInput(event) {
+        this.state.code = event.target.value;
     }
     async collect() {
         if (this.state.busy || !/^[0-9]{6}$/.test(this.state.code)) {
