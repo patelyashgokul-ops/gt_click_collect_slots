@@ -10,8 +10,8 @@ class PickupCheckout(CustomerPortal):
     def _cart(self):
         # Odoo 20 supplies request.cart through website's native session/login resolver.
         order = request.cart
-        if (not order or order.website_id != request.website
-                or order.company_id != request.website.company_id or order.state not in ('draft', 'sent')):
+        if (not order or order.website_id != request.env.website
+                or order.company_id != request.env.website.company_id or order.state not in ('draft', 'sent')):
             raise AccessError(request.env._('Your checkout session has changed. Refresh your cart.'))
         return order.with_company(order.company_id)
 
@@ -22,7 +22,7 @@ class PickupCheckout(CustomerPortal):
                 raise MissingError(request.env._('Order unavailable.'))
         else:
             order = self._document_check_access('sale.order', order_id, access_token)
-        if order.website_id != request.website or order.company_id != request.website.company_id:
+        if order.website_id != request.env.website or order.company_id != request.env.website.company_id:
             raise AccessError(request.env._('This order is unavailable on this website.'))
         return order.with_company(order.company_id)
 
@@ -99,7 +99,7 @@ class PickupCheckout(CustomerPortal):
 class PickupPayment(OnSitePaymentPortal):
     def _validate_transaction_for_order(self, transaction, sale_order):
         super()._validate_transaction_for_order(transaction, sale_order)
-        if sale_order.website_id != request.website or sale_order.company_id != request.website.company_id:
+        if sale_order.website_id != request.env.website or sale_order.company_id != request.env.website.company_id:
             raise ValidationError(request.env._('Checkout website has changed.'))
         sale_order.with_company(sale_order.company_id)._gt_require_hold()
 
