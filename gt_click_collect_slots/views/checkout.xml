@@ -111,11 +111,19 @@
     <field name="inherit_id" ref="sale.view_order_form"/>
     <field name="arch" type="xml"><xpath expr="//notebook" position="inside">
       <page string="Pickup scheduling" groups="gt_click_collect_slots.group_manager">
+        <button name="action_gt_assign_pickup" type="object" string="Assign pickup time" class="btn-primary" invisible="not gt_pickup_exception"/>
         <group><field name="gt_pickup_managed"/><field name="gt_pickup_exception"/><field name="gt_pickup_exception_reason"/><field name="gt_pickup_exception_at"/></group>
         <field name="transaction_ids" readonly="1"/>
         <field name="gt_pickup_booking_ids" readonly="1"/>
       </page>
     </xpath></field>
+  </record>
+  <record id="order_pickup_assign_form" model="ir.ui.view">
+    <field name="name">Resolve order pickup scheduling</field><field name="model">gt.pickup.order.assign</field>
+    <field name="arch" type="xml"><form string="Assign pickup time"><group>
+      <field name="sale_order_id" readonly="1"/><field name="location_id" invisible="1"/>
+      <field name="destination_id" domain="[('location_id','=',location_id),('active','=',True)]" options="{'no_create': True}"/><field name="reason"/>
+    </group><footer><button name="action_apply" type="object" string="Assign and resolve" class="btn-primary"/><button string="Close" special="cancel"/></footer></form></field>
   </record>
   <menuitem id="menu_pickup_review" name="Scheduling review" parent="menu_root" action="pickup_exception_orders" groups="gt_click_collect_slots.group_manager"/>
 </odoo>

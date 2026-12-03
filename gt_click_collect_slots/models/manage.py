@@ -39,3 +39,23 @@ class PickupManage(models.TransientModel):
         else:
             raise ValidationError('Unsupported reservation operation.')
         return {'type': 'ir.actions.act_window_close'}
+
+
+class PickupOrderAssign(models.TransientModel):
+    _name = 'gt.pickup.order.assign'
+    _description = 'Resolve order pickup scheduling'
+
+    sale_order_id = fields.Many2one('sale.order', required=True)
+    location_id = fields.Many2one('gt.pickup.location', compute='_compute_location')
+    destination_id = fields.Many2one('gt.pickup.slot', required=True)
+    reason = fields.Char(required=True)
+
+    def _compute_location(self):
+        for wizard in self:
+            wizard.location_id = wizard.sale_order_id._gt_location() if wizard.sale_order_id else False
+
+    def action_apply(self):
+        self.ensure_one()
+        self.check_access('write')
+        self.sale_order_id._gt_manager_assign(self.destination_id, self.reason)
+        return {'type': 'ir.actions.act_window_close'}

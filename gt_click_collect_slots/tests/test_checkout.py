@@ -276,3 +276,19 @@ class TestCheckout(PickupCase):
         with self.assertRaises(ValidationError):
             moves._action_done()
         self.assertFalse(moves.filtered(lambda m: m.state == 'done'))
+
+    def test_manager_resolves_order_without_original_hold(self):
+        # Isolate a legacy/native commitment without an original hold.
+        self.cr.execute("UPDATE sale_order SET state='sale' WHERE id=%s", [self.order.id])
+        self.order.invalidate_recordset()
+        self.order._gt_exception('Legacy committed order missing pickup reservation')
+        manager = self.factory.user(login='gt_no_hold_manager', manager=True, sales=True)
+        order = self.order.with_user(manager)
+        self.assertEqual(order.action_gt_assign_pickup()['res_model'], 'gt.pickup.order.assign')
+        wizard = self.env['gt.pickup.order.assign'].with_user(manager).create({
+            'sale_order_id': order.id, 'destination_id': self.slot.id, 'reason': 'Customer agreed to this time',
+        })
+        wizard.action_apply()
+        self.assertFalse(self.order.gt_pickup_exception)
+        self.assertEqual(self.order._gt_bookings().state, 'booked')
+        self.order._gt_handover_guard()

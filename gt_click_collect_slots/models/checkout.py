@@ -231,6 +231,10 @@ class Order(models.Model):
         booking = self._gt_bookings()[:1]
         if booking:
             booking._flag_exception(reason)
+        elif location := self._gt_location():
+            self.env['gt.pickup.event']._append({'company_id': self.company_id.id,
+                'location_id': location.id, 'event_type': 'exception',
+                'details': safe_reason(f'Order {self.name}: {reason}')})
         manager = (booking.location_id or self._gt_location()).manager_id
         if manager:
             self.sudo().activity_schedule('mail.mail_activity_data_todo', user_id=manager.id,
@@ -297,6 +301,42 @@ class Order(models.Model):
             booking._locked()
             if booking.company_id != order.company_id or booking.warehouse_id != order.warehouse_id or order.carrier_id.delivery_type != 'in_store' or (order.partner_shipping_id.pickup_location_data or {}).get('id') != booking.warehouse_id.id:
                 raise ValidationError(self.env._('Pickup location is inconsistent. Manager review required.'))
+
+    def action_gt_assign_pickup(self):
+        self.ensure_one()
+        self.check_access('read')
+        location = self._gt_location()
+        if not location or not self.gt_pickup_exception:
+            raise ValidationError(self.env._('A configured pickup location and scheduling exception are required.'))
+        self.env['gt.pickup.booking']._authorize(location)
+        return {'type': 'ir.actions.act_window', 'res_model': 'gt.pickup.order.assign',
+                'name': self.env._('Assign pickup time'), 'view_mode': 'form', 'target': 'new',
+                'context': {'default_sale_order_id': self.id}}
+
+    def _gt_manager_assign(self, destination, reason):
+        self.ensure_one()
+        self.check_access('read')
+        location = self._gt_location()
+        if not location:
+            raise ValidationError(self.env._('Configure the pickup location before assigning a time.'))
+        service = self.env['gt.pickup.booking']
+        service._authorize(location)
+        reason = safe_reason(reason)
+        if not reason or self.state != 'sale' or not self.gt_pickup_exception or destination.location_id != location:
+            raise ValidationError(self.env._('Choose a slot at this pickup location and give a resolution reason.'))
+        service._order_lock(self)
+        original = self._gt_bookings()[:1].with_env(self.env)
+        if original and original.state not in ('cancelled',):
+            return original._manager_assign(destination, reason)
+        replacement = service._hold(self, destination)
+        replacement._confirm()
+        if original.exception:
+            original._resolve_exception(reason)
+        self._gt_metadata({'gt_pickup_exception': False, 'gt_pickup_exception_reason': False})
+        replacement._event('manager_resolution', 'booked', 'booked', reason=reason)
+        activity_type = self.env.ref('mail.mail_activity_data_todo')
+        self.sudo().activity_ids.filtered(lambda a: a.activity_type_id == activity_type and a.summary == self.env._('Review pickup scheduling')).action_done()
+        return replacement
 
 
 class Booking(models.Model):

@@ -19,3 +19,4 @@ event_operator,event operator,gt.pickup.event,group_operator,r,"['|', ('location
 event_manager,event manager,gt.pickup.event,group_manager,r,
 manage_manager,Manage pickup reservation,gt.pickup.manage,group_manager,crud,
 manage_company,Manage pickup company boundary,gt.pickup.manage,,crud,"[('booking_id.company_id', 'in', company_ids)]"
+order_assign_manager,Resolve pickup order,gt.pickup.order.assign,group_manager,crud,order_assign_company,Resolve pickup order company boundary,gt.pickup.order.assign,,crud,"[('sale_order_id.company_id', 'in', company_ids)]"
