@@ -11,6 +11,7 @@ class PickupManage(models.TransientModel):
     operation = fields.Selection([
         ('reschedule', 'Reschedule'), ('cancel', 'Cancel reservation'),
         ('resolve', 'Resolve exception'),
+        ('assign', 'Assign slot and resolve scheduling exception'),
     ], required=True, default='reschedule')
     destination_id = fields.Many2one('gt.pickup.slot', string='New pickup slot')
     reason = fields.Char(required=True)
@@ -31,6 +32,10 @@ class PickupManage(models.TransientModel):
             booking._cancel(self.reason)
         elif self.operation == 'resolve':
             booking._resolve_exception(self.reason)
+        elif self.operation == 'assign':
+            if not self.destination_id or not self.reason.strip():
+                raise ValidationError('Choose an available destination and give a resolution reason.')
+            booking._manager_assign(self.destination_id, self.reason)
         else:
             raise ValidationError('Unsupported reservation operation.')
         return {'type': 'ir.actions.act_window_close'}

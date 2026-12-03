@@ -18,6 +18,14 @@ class SaleOrder(models.Model):
         if identity.intersection(vals):
             for order in self.sorted('id'):
                 changed = any(key in vals and vals[key] != order[key].id for key in identity)
+                if changed and order.website_id and order.state in ('draft', 'sent'):
+                    holds = self.env['gt.pickup.booking'].sudo().search([
+                        ('sale_order_id', '=', order.id), ('state', '=', 'held'),
+                    ])
+                    for hold in holds:
+                        hold._release('Native cart identity changed')
+                    if holds and not order.gt_pickup_exception:
+                        order._gt_metadata({'gt_pickup_managed': False})
                 if changed and self.env['gt.pickup.booking'].sudo().search_count([
                     ('sale_order_id', '=', order.id), '|', ('state', 'in', COMMITTED),
                     '&', ('state', '=', 'held'), ('hold_expiry', '>', fields.Datetime.now()),

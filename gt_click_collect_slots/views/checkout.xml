@@ -1,0 +1,106 @@
+<odoo>
+  <record id="settings_pickup_slots" model="ir.ui.view">
+    <field name="name">Pickup slot website settings</field><field name="model">res.config.settings</field>
+    <field name="inherit_id" ref="website_sale.res_config_settings_view_form"/>
+    <field name="arch" type="xml">
+      <setting id="click_and_collect_setting" position="after">
+        <setting id="gt_pickup_slots" string="Click &amp; Collect Slots" help="Development phase: scheduling only. Full preparation and secure collection will be delivered in later phases.">
+          <field name="gt_slots_enabled"/>
+          <div class="content-group"><field name="gt_reschedule_enabled"/> Customer rescheduling</div>
+          <div class="content-group"><field name="gt_show_instructions"/> Pickup instructions</div>
+          <div class="content-group"><field name="gt_show_capacity"/> Remaining availability</div>
+          <div class="content-group"><field name="gt_show_expiry"/> Reservation countdown</div>
+          <field name="gt_booking_information" placeholder="Information shown while selecting a pickup time"/>
+        </setting>
+      </setting>
+    </field>
+  </record>
+  <record id="warehouse_scheduling_scope" model="ir.ui.view">
+    <field name="name">Warehouse scheduling scope</field><field name="model">stock.warehouse</field>
+    <field name="inherit_id" ref="stock.view_warehouse"/>
+    <field name="arch" type="xml"><field name="name" position="after"><field name="gt_slots_managed" groups="gt_click_collect_slots.group_manager"/></field></field>
+  </record>
+  <template id="checkout_selector" inherit_id="website_sale.delivery_form">
+    <xpath expr="//form[@id='o_delivery_form']" position="after">
+      <section class="gt-pickup-selector card p-3 mt-3" aria-label="Choose your pickup time">
+        <h4>Choose your pickup time</h4>
+        <p class="gt-store mb-1"/>
+        <p class="gt-address text-muted small"/>
+        <p class="gt-instructions"/>
+        <p class="gt-information small"/>
+        <p class="gt-message" role="status" aria-live="polite">Checking pickup availability…</p>
+        <label class="form-label" for="gt-pickup-date">Pickup date</label>
+        <select class="gt-date form-select mb-3" id="gt-pickup-date"/>
+        <div class="gt-slots d-flex flex-wrap gap-2" role="group" aria-label="Available pickup times"/>
+        <p class="gt-selected mt-3 mb-1"/>
+        <p class="gt-countdown small" role="status" aria-live="off"/>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="gt-refresh btn btn-outline-secondary btn-sm">Refresh availability</button>
+          <button type="button" class="gt-extend btn btn-outline-secondary btn-sm" hidden="hidden">Extend reservation</button>
+        </div>
+      </section>
+    </xpath>
+  </template>
+  <template id="booking_details">
+    <t t-set="booking" t-value="order._gt_bookings()[:1]"/>
+    <section t-if="order._gt_requires_slot()" class="card p-3 my-3" aria-label="Pickup booking">
+      <h4>Pickup details</h4>
+      <p t-if="order.gt_pickup_exception or (booking and booking.exception)" class="alert alert-warning">Your order exists, but your pickup time is not confirmed. The store will review pickup scheduling. Please contact the store before travelling.</p>
+      <t t-elif="booking and booking.state in ('booked', 'preparing', 'ready', 'collected')">
+        <p>Your pickup has been scheduled.</p>
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Order</dt><dd class="col-sm-8" t-out="order.name"/>
+          <dt class="col-sm-4">Booking</dt><dd class="col-sm-8" t-out="booking.name"/>
+          <dt class="col-sm-4">Pickup location</dt><dd class="col-sm-8" t-out="booking.warehouse_id.name"/>
+          <dt class="col-sm-4">Address</dt><dd class="col-sm-8" t-out="booking.warehouse_id.partner_id.contact_address"/>
+          <dt class="col-sm-4">Store local time</dt><dd class="col-sm-8" t-out="booking.local_pickup_time"/>
+          <dt class="col-sm-4">Status</dt><dd class="col-sm-8" t-out="dict(booking._fields['state'].selection).get(booking.state)"/>
+        </dl>
+        <p t-if="order.website_id.gt_show_instructions" t-out="booking.location_id.instructions"/>
+        <p>Please wait until you receive notification that your order is ready for collection.</p>
+        <a t-if="booking.state == 'booked' and order.website_id.gt_reschedule_enabled and order.website_id.gt_slots_enabled"
+           t-att-href="'/my/orders/%s/pickup' % order.id" class="btn btn-outline-primary align-self-start">Reschedule pickup</a>
+      </t>
+      <p t-elif="booking and booking.state == 'cancelled'">This pickup reservation has been cancelled.</p>
+      <p t-else="">Pickup scheduling is awaiting order confirmation. A pickup time has not yet been confirmed.</p>
+    </section>
+  </template>
+  <template id="confirmation_pickup" inherit_id="website_sale.confirmation">
+    <xpath expr="//div[@id='order_name']" position="after"><t t-call="gt_click_collect_slots.booking_details"/></xpath>
+  </template>
+  <template id="reschedule" name="Reschedule pickup">
+    <t t-call="website.layout">
+      <main class="container py-4" style="max-width: 800px">
+        <h2>Reschedule your pickup</h2>
+        <t t-call="gt_click_collect_slots.booking_details"/>
+        <p t-if="error" class="alert alert-warning" role="alert" t-out="error"/>
+        <form t-if="data" method="post">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="access_token" t-att-value="access_token"/>
+          <label class="form-label" for="gt-reschedule-slot">Available pickup times (store local timezone)</label>
+          <select name="slot" id="gt-reschedule-slot" class="form-select mb-3" required="required">
+            <option value="">Choose an available time</option>
+            <option t-foreach="data['slots']" t-as="slot" t-att-value="slot['reference']" t-out="'%s %s – %s (%s)' % (slot['date'], slot['start'], slot['end'], slot['timezone'])"/>
+          </select>
+          <p t-if="not data['slots']">No alternative pickup times are currently available.</p>
+          <button class="btn btn-primary" type="submit" t-att-disabled="not data['slots']">Confirm new pickup time</button>
+        </form>
+      </main>
+    </t>
+  </template>
+  <record id="pickup_exception_orders" model="ir.actions.act_window">
+    <field name="name">Pickup scheduling review</field><field name="res_model">sale.order</field>
+    <field name="view_mode">list,form</field><field name="domain">[('gt_pickup_exception','=',True)]</field>
+  </record>
+  <record id="pickup_order_review" model="ir.ui.view">
+    <field name="name">Sale pickup scheduling review</field><field name="model">sale.order</field>
+    <field name="inherit_id" ref="sale.view_order_form"/>
+    <field name="arch" type="xml"><xpath expr="//notebook" position="inside">
+      <page string="Pickup scheduling" groups="gt_click_collect_slots.group_manager">
+        <group><field name="gt_pickup_managed"/><field name="gt_pickup_exception"/><field name="gt_pickup_exception_reason"/><field name="gt_pickup_exception_at"/></group>
+        <field name="gt_pickup_booking_ids" readonly="1"/>
+      </page>
+    </xpath></field>
+  </record>
+  <menuitem id="menu_pickup_review" name="Scheduling review" parent="menu_root" action="pickup_exception_orders" groups="gt_click_collect_slots.group_manager"/>
+</odoo>
