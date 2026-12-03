@@ -187,6 +187,7 @@ class Dashboard(models.AbstractModel):
             'failures': ('gt.pickup.notification', notification+[('state', '=', 'failed')]),
             'shortages': ('gt.pickup.booking', confirmed+[('preparation_issue', 'ilike', 'Stock shortage')]),
             'prep_overdue': ('gt.pickup.booking', confirmed+[('preparation_overdue', '=', True)]),
+            'upcoming': ('gt.pickup.booking', confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])]),
         }
         return locations, employees, employee, manager, now, ranges, cohort, confirmed, notification, definitions
 
@@ -255,7 +256,7 @@ class Dashboard(models.AbstractModel):
                 key = str(stamp.date())
                 if key in trends:
                     trends[key]['actual'] += count
-        upcoming_domain = confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])]
+        upcoming_domain = definitions['upcoming'][1]
         upcoming = bookings.with_context(pickup_preparation_queue=True).search(upcoming_domain, order='queue_time, name', limit=12)
         can_read_stock = self.env['stock.move'].has_access('read') and self.env['stock.quant'].has_access('read')
         summaries = []
