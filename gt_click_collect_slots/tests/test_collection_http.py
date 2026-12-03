@@ -128,7 +128,20 @@ class TestCollectionHttp(PickupBrowserMixin, HttpCase):
                 const message = document.querySelector('.gt-collection-input [role="status"]');
                 if (message && message.textContent.includes('Collection completed.')) {
                     if (input.value) throw new Error('Sensitive input not cleared');
-                    console.log('test successful'); return;
+                    const replay = await wait('#gt-collection-code');
+                    replay.value = '004281'; replay.dispatchEvent(new Event('input', {bubbles:true}));
+                    const retry = await wait('.gt-collection-input button');
+                    for (let j=0; j<100 && retry.disabled; j++) await new Promise(resolve => setTimeout(resolve,100));
+                    retry.click();
+                    for (let j=0; j<400; j++) {
+                        const result = document.querySelector('.gt-collection-input [role="status"]');
+                        if (result && result.textContent.trim() && !result.textContent.includes('Collection completed.')) {
+                            if ((await wait('#gt-collection-code')).value) throw new Error('Replay input not cleared');
+                            console.log('test successful'); return;
+                        }
+                        await new Promise(resolve => setTimeout(resolve,100));
+                    }
+                    throw new Error('Duplicate collection was not rejected');
                 }
                 await new Promise(resolve => setTimeout(resolve,100));
             }
@@ -184,3 +197,9 @@ class TestCollectionHttp(PickupBrowserMixin, HttpCase):
         self.assertEqual(line.move_ids.state, 'done')
         self.assertEqual(b.state, 'collected')
         self.assertEqual(len(b.event_ids.filtered(lambda e: e.event_type == 'collected')), 1)
+        dashboard = self.env['gt.pickup.dashboard'].with_user(self.employee)
+        data = dashboard.get_dashboard({'location_id': b.location_id.id, 'period': 'custom',
+            'date_from': str(b.pickup_date), 'date_to': str(b.pickup_date)})
+        self.assertEqual(data['kpis']['collected'], 1)
+        self.assertEqual(self.env['gt.pickup.booking'].with_user(self.employee)._read_group(
+            [('id', '=', b.id)], [], ['collected_count:sum'])[0][0], 1)
