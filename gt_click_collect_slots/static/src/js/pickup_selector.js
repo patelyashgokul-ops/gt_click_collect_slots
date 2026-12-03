@@ -1,6 +1,10 @@
 import { Interaction } from '@web/public/interaction';
 import { registry } from '@web/core/registry';
 import { _t } from '@web/core/l10n/translation';
+import { patch } from '@web/core/utils/patch';
+import { Checkout } from '@website_sale/interactions/checkout';
+import '@website_sale_stock/interactions/checkout';
+import '@website_sale_collect/interactions/checkout';
 
 export class PickupSelector extends Interaction {
     static selector = '.gt-pickup-selector';
@@ -20,13 +24,16 @@ export class PickupSelector extends Interaction {
         this.refresh();
         const timer = setInterval(() => this.tick(), 1000);
         this.registerCleanup(() => clearInterval(timer));
-        const observer = new MutationObserver(() => {
+        const scheduleRefresh = () => {
             clearTimeout(this.refreshTimer);
             this.refreshTimer = setTimeout(() => this.refresh(), 400);
-        });
+        };
+        const observer = new MutationObserver(scheduleRefresh);
         const form = document.getElementById('o_delivery_form');
         if (form) observer.observe(form, {childList: true, subtree: true, characterData: true});
         this.registerCleanup(() => { observer.disconnect(); clearTimeout(this.refreshTimer); });
+        document.addEventListener('gt-pickup-native-updated', scheduleRefresh);
+        this.registerCleanup(() => document.removeEventListener('gt-pickup-native-updated', scheduleRefresh));
         const visible = () => { if (!document.hidden) this.refresh(); };
         document.addEventListener('visibilitychange', visible);
         this.registerCleanup(() => document.removeEventListener('visibilitychange', visible));
@@ -122,3 +129,19 @@ export class PickupSelector extends Interaction {
     }
 }
 registry.category('public.interactions').add('gt_click_collect_slots.pickup_selector', PickupSelector);
+
+// Verified native checkout reapplies delivery and pickup asynchronously on load.
+// Refresh after those promises resolve, including when an early response hid the
+// selector while the cart temporarily had no pickup address. No polling is used.
+patch(Checkout.prototype, {
+    async _updateDeliveryMethod(...args) {
+        const result = await super._updateDeliveryMethod(...args);
+        document.dispatchEvent(new CustomEvent('gt-pickup-native-updated'));
+        return result;
+    },
+    async _setPickupLocation(...args) {
+        const result = await super._setPickupLocation(...args);
+        document.dispatchEvent(new CustomEvent('gt-pickup-native-updated'));
+        return result;
+    },
+});
