@@ -179,7 +179,7 @@ class TestReporting(PickupCase):
         for i, minutes in enumerate((10, 20, 30)):
             b = self.booking('ready', self.slots[i])
             ready = b.preparation_deadline
-            b._op_write({'report_cycle_start': ready-timedelta(minutes=minutes), 'report_ready_at': ready})
+            b._op_write({'report_cycle_start': ready-timedelta(minutes=minutes), 'report_ready_at': ready, 'report_deadline': ready})
         self.booking('ready', self.slots[4])
         data = self.data()['preparation']
         self.assertEqual((data['minutes'], data['sample'], data['rate'], data['on_time']), (20, 3, 100, 3))

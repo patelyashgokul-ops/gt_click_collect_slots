@@ -12,10 +12,12 @@ class Booking(models.Model):
 
     report_cycle_start = fields.Datetime(readonly=True, copy=False)
     report_ready_at = fields.Datetime(readonly=True, copy=False)
+    report_deadline = fields.Datetime(readonly=True, copy=False)
     report_preparer_id = fields.Many2one('res.users', readonly=True, copy=False)
     preparation_minutes_valid = fields.Float(compute='_compute_report_metrics', store=True, aggregator='sum')
     preparation_sample = fields.Integer(compute='_compute_report_metrics', store=True)
     preparation_on_time = fields.Integer(compute='_compute_report_metrics', store=True)
+    preparation_eligible = fields.Integer(compute='_compute_report_metrics', store=True)
     ready_before_pickup = fields.Integer(compute='_compute_report_metrics', store=True)
     collected_count = fields.Integer(compute='_compute_report_metrics', store=True)
     cancelled_count = fields.Integer(compute='_compute_report_metrics', store=True)
@@ -26,7 +28,7 @@ class Booking(models.Model):
     ready_collection_minutes = fields.Float(compute='_compute_report_metrics', store=True)
     ready_collection_sample = fields.Integer(compute='_compute_report_metrics', store=True)
 
-    @api.depends('report_cycle_start', 'report_ready_at', 'preparation_deadline', 'state',
+    @api.depends('report_cycle_start', 'report_ready_at', 'report_deadline', 'state',
         'collection_verified', 'collected_datetime', 'slot_id.start_datetime', 'slot_id.end_datetime')
     def _compute_report_metrics(self):
         for b in self:
@@ -34,7 +36,8 @@ class Booking(models.Model):
             collected = b.state == 'collected' and b.collection_verified and bool(b.collected_datetime)
             b.preparation_sample = int(valid)
             b.preparation_minutes_valid = (b.report_ready_at-b.report_cycle_start).total_seconds()/60 if valid else 0
-            b.preparation_on_time = int(valid and bool(b.preparation_deadline) and b.report_ready_at <= b.preparation_deadline)
+            b.preparation_eligible = int(valid and bool(b.report_deadline))
+            b.preparation_on_time = int(valid and bool(b.report_deadline) and b.report_ready_at <= b.report_deadline)
             b.ready_before_pickup = int(valid and b.report_ready_at <= b.start_datetime)
             b.collected_count = int(collected)
             b.cancelled_count = int(b.state == 'cancelled')
@@ -50,9 +53,12 @@ class Booking(models.Model):
         result = super()._event(kind, previous, new, old_slot=old_slot, reason=reason)
         if kind in ('preparation_started', 'readiness_invalidated'):
             self._op_write({'report_cycle_start': fields.Datetime.now(), 'report_ready_at': False,
-                'report_preparer_id': False})
+                'report_preparer_id': False, 'report_deadline': False})
         elif kind == 'ready':
-            self._op_write({'report_ready_at': fields.Datetime.now(), 'report_preparer_id': self.prepared_by_id.id or self.env.uid})
+            self._op_write({'report_ready_at': fields.Datetime.now(), 'report_deadline': self.preparation_deadline,
+                'report_preparer_id': self.prepared_by_id.id or self.env.uid})
+        elif kind == 'rescheduled':
+            self._op_write({'report_cycle_start': False, 'report_ready_at': False, 'report_preparer_id': False, 'report_deadline': False})
         return result
 
 
@@ -184,8 +190,8 @@ class Dashboard(models.AbstractModel):
         bookings = self.env['gt.pickup.booking']
         kpis = {key: self.env[model].search_count(domain) for key, (model, domain) in definitions.items()}
         totals = bookings._read_group(confirmed, [], ['preparation_minutes_valid:sum', 'preparation_sample:sum',
-            'preparation_on_time:sum', 'collection_delay_minutes:sum', 'ready_collection_minutes:sum', 'ready_collection_sample:sum'])[0]
-        duration, samples, on_time, delay, ready_duration, ready_samples = totals
+            'preparation_on_time:sum', 'collection_delay_minutes:sum', 'ready_collection_minutes:sum', 'ready_collection_sample:sum', 'preparation_eligible:sum'])[0]
+        duration, samples, on_time, delay, ready_duration, ready_samples, prep_eligible = totals
         timing = dict(bookings._read_group(confirmed+[('collected_count', '=', 1)], ['collection_timing'], ['__count']))
         mature_parts = [[('location_id', '=', loc.id), ('slot_id.end_datetime', '<=', str(now-timedelta(minutes=loc.grace_minutes)))] for loc in locations]
         mature = list(Domain.AND([confirmed, [('state', '!=', 'cancelled')], Domain.OR(mature_parts)]))
@@ -260,7 +266,7 @@ class Dashboard(models.AbstractModel):
             'companies': [{'id': c.id, 'name': c.name} for c in self.env.companies],
             'employees': [{'id': u.id, 'name': u.name} for u in people[:100]],
             'preparation': {'minutes': duration/samples if samples else None, 'sample': samples,
-                'on_time': on_time, 'rate': 100*on_time/samples if samples else None},
+                'on_time': on_time, 'eligible': prep_eligible, 'rate': 100*on_time/prep_eligible if prep_eligible else None},
             'collection': {'timing': timing, 'late_delay': delay/timing['late'] if timing.get('late') else None,
                 'ready_minutes': ready_duration/ready_samples if ready_samples else None,
                 'completed': completed, 'eligible': eligible, 'rate': 100*completed/eligible if eligible else None,
