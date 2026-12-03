@@ -40,6 +40,10 @@ class TestReportingHttp(PickupBrowserMixin, HttpCase):
             'jsonrpc': '2.0', 'method': 'call', 'id': 1, 'params': {'model': 'gt.pickup.dashboard',
                 'method': 'get_dashboard', 'args': [], 'kwargs': {'filters': {'location_id': self.location.id}}}})
         self.assertEqual(response.json()['result']['kpis']['total'], 1)
+        response = self.url_open('/web/dataset/call_kw/gt.pickup.slot.report/init', json={
+            'jsonrpc': '2.0', 'method': 'call', 'id': 2, 'params': {'model': 'gt.pickup.slot.report',
+                'method': 'init', 'args': [], 'kwargs': {}}})
+        self.assertTrue(response.json().get('error'))
 
     def test_t334_t335_t336_t337_t338_dashboard_browser(self):
         self.browser_js('/odoo/action-gt_click_collect_slots.action_dashboard', """

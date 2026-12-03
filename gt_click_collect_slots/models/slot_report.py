@@ -29,6 +29,8 @@ class SlotReport(models.Model):
     integrity_issue = fields.Boolean(readonly=True)
 
     def init(self):
+        if not self.env.su:
+            raise AccessError(self.env._('Report initialization requires the system service.'))
         tools.drop_view_if_exists(self.env.cr, self._table)
         self.env.cr.execute('''CREATE VIEW gt_pickup_slot_report AS
             SELECT s.id, s.id AS slot_id, s.location_id, s.company_id, s.local_date,
@@ -60,6 +62,7 @@ class SecurityReport(models.Model):
     _name = 'gt.pickup.security.report'
     _description = 'Sanitized current collection credential status'
     _auto = False
+    _rec_name = 'booking_id'
     _depends = {
         'gt.pickup.booking': ['company_id', 'location_id', 'assigned_user_id', 'pickup_date', 'credential_version'],
         'gt.pickup.otp': ['booking_id', 'version', 'state', 'expires_at'],
@@ -73,6 +76,8 @@ class SecurityReport(models.Model):
     state = fields.Selection([(s, s.title()) for s in ('active', 'locked', 'expired', 'invalidated', 'consumed')], readonly=True)
 
     def init(self):
+        if not self.env.su:
+            raise AccessError(self.env._('Report initialization requires the system service.'))
         tools.drop_view_if_exists(self.env.cr, self._table)
         self.env.cr.execute('''CREATE VIEW gt_pickup_security_report AS
             SELECT b.id, b.id AS booking_id, b.company_id, b.location_id, b.assigned_user_id, b.pickup_date,

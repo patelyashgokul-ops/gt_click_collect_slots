@@ -358,6 +358,10 @@ class TestReporting(PickupCase):
         self.assertEqual(report.export_data(['committed_count'])['datas'][0][0], 1)
         with self.assertRaises(AccessError):
             report.write({'capacity': 99})
+        with self.assertRaises(AccessError):
+            report.init()
+        with self.assertRaises(AccessError):
+            self.env['gt.pickup.security.report'].with_user(self.manager).init()
 
     def test_t328_t329_t330_scope_and_aggregate_isolation(self):
         self.booking()
