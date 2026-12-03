@@ -1,5 +1,7 @@
 <odoo>
 <record id="action_dashboard" model="ir.actions.client"><field name="name">Click &amp; Collect Dashboard</field><field name="tag">gt_pickup_dashboard</field></record>
+<record id="operational_issue_age" model="ir.ui.view"><field name="name">Operational exception age</field><field name="model">gt.pickup.booking</field><field name="inherit_id" ref="preparation_list"/><field name="arch" type="xml"><field name="exception_status" position="after"><field name="issue_age_label" optional="show"/></field></field></record>
+<record id="notification_retry_permissions" model="ir.ui.view"><field name="name">Notification retry manager permission</field><field name="model">gt.pickup.notification</field><field name="inherit_id" ref="notification_list"/><field name="arch" type="xml"><button name="action_retry" position="attributes"><attribute name="groups">gt_click_collect_slots.group_manager</attribute></button></field></record>
 <menuitem id="menu_dashboard" name="Dashboard" parent="menu_root" action="action_dashboard" sequence="0" groups="group_operator"/>
 <menuitem id="menu_reporting" name="Reporting" parent="menu_root" sequence="15" groups="group_manager"/>
 <record id="menu_notification_failures" model="ir.ui.menu"><field name="parent_id" ref="menu_operations"/><field name="sequence">9</field></record>

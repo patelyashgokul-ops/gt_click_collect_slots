@@ -28,6 +28,19 @@ class Booking(models.Model):
     collection_delay_minutes = fields.Float(compute='_compute_report_metrics', store=True)
     ready_collection_minutes = fields.Float(compute='_compute_report_metrics', store=True)
     ready_collection_sample = fields.Integer(compute='_compute_report_metrics', store=True)
+    issue_age_label = fields.Char(string='Current issue age', compute='_compute_issue_age',
+        help='Elapsed hours since the recorded issue start. N/A means historical timing evidence is missing.')
+
+    @api.depends('issue_since', 'preparation_issue', 'timing_issue', 'exception')
+    def _compute_issue_age(self):
+        for booking in self:
+            if not (booking.preparation_issue or booking.timing_issue or booking.exception):
+                booking.issue_age_label = False
+            elif booking.issue_since:
+                hours = max(0, (fields.Datetime.now()-booking.issue_since).total_seconds()/3600)
+                booking.issue_age_label = self.env._('%(hours)s hours', hours=round(hours, 1))
+            else:
+                booking.issue_age_label = self.env._('N/A')
 
     @api.depends('report_cycle_start', 'report_ready_at', 'report_deadline', 'state',
         'collection_verified', 'collected_datetime', 'slot_id.start_datetime', 'slot_id.end_datetime')

@@ -265,12 +265,16 @@ class TestReporting(PickupCase):
 
     def test_t311_t312_t313_exception_deduplication(self):
         b = self.booking(exception=True)
+        self.assertEqual(b.issue_age_label, 'N/A')
+        b._op_write({'issue_since': fields.Datetime.now()-timedelta(hours=2)})
+        self.assertEqual(b.issue_age_label, '2.0 hours')
         for _ in range(3):
             b._event('exception', b.state, b.state)
         self.assertEqual(self.data()['kpis']['exceptions'], 1)
         b._op_write({'exception': False})
         b._event('exception_resolved', b.state, b.state)
         self.assertEqual(self.data()['kpis']['exceptions'], 0)
+        self.assertFalse(b.issue_age_label)
         self.assertEqual(len(b.event_ids.filtered(lambda e: e.event_type == 'exception')), 3)
 
     def test_t314_t315_logical_notifications(self):
@@ -338,6 +342,10 @@ class TestReporting(PickupCase):
             for name, kind in zip(names, ('list', 'pivot', 'graph')):
                 result = self.env[model].with_user(self.manager).get_view(self.env.ref('gt_click_collect_slots.'+name).id, kind)
                 self.assertIn(kind, result['arch'])
+        notification = self.env['gt.pickup.notification']
+        view = self.env.ref('gt_click_collect_slots.notification_list')
+        self.assertNotIn('name="action_retry"', notification.with_user(self.employee).get_view(view.id, 'list')['arch'])
+        self.assertIn('name="action_retry"', notification.with_user(self.manager).get_view(view.id, 'list')['arch'])
 
     def test_t326_t327_export_and_read_only(self):
         b = self.booking()
