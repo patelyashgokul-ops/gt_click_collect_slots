@@ -31,7 +31,7 @@ class Order(models.Model):
 
     def _action_cancel(self):
         for order in self.sorted('id'):
-            for booking in order._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready', 'no_show')):
+            for booking in order._gt_bookings().filtered(lambda b: b.state in ('preparing', 'ready')):
                 booking._cancel('Native sale order cancellation')
         return super()._action_cancel()
 

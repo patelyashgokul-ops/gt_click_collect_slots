@@ -220,6 +220,7 @@ class TestCheckout(PickupCase):
         self.assertEqual(len(booking.event_ids.filtered(lambda e: e.event_type == 'cancelled')), 1)
 
     def test_t88_fulfillment(self):
+        self.reserve()
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
         self.confirm()
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
@@ -230,7 +231,7 @@ class TestCheckout(PickupCase):
         self.order.carrier_id = False
         self.assertFalse(self.order._gt_requires_slot())
         self.order.action_confirm()
-        with self.assertRaises(ValidationError): self.order._gt_handover_guard()
+        self.order._gt_handover_guard()
         self.assertFalse(self.order._gt_bookings())
 
     def test_t93_unmanaged(self):

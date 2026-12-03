@@ -13,6 +13,12 @@ class Location(models.Model):
 
     allow_operator_claim = fields.Boolean(default=True)
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su and self.env.user.has_group('gt_click_collect_slots.group_manager'):
+            vals_list = [dict({'manager_id': self.env.uid}, **vals) for vals in vals_list]
+        return super().create(vals_list)
+
 
 class Booking(models.Model):
     _inherit = 'gt.pickup.booking'
@@ -500,6 +506,25 @@ class Booking(models.Model):
             self._event('cancelled', previous, 'cancelled', reason=reason)
             return self
         return super()._cancel(reason)
+
+    def _reschedule(self, destination, reason=None):
+        if self.state in ('preparing', 'ready'):
+            self._op_authorize(manager=True)
+            self._locked(destination)
+            if not safe_reason(reason):
+                raise ValidationError('Manager rescheduling after preparation requires a reason.')
+            self._validate(self.sale_order_id, destination, confirmation=True)
+            if destination == self.slot_id:
+                return self
+            destination._counts()
+            if not destination.available_capacity:
+                raise ValidationError('Destination is full.')
+            previous_slot = self.slot_id
+            self._invalidate_preparation('Manager rescheduling requires preparation revalidation.')
+            self._op_write({'slot_id': destination.id, 'state': 'booked'})
+            self._event('rescheduled', 'preparing', 'booked', old_slot=previous_slot, reason=reason)
+            return self
+        return super()._reschedule(destination, reason=reason)
 
     def _flag_exception(self, reason):
         result = super()._flag_exception(reason)

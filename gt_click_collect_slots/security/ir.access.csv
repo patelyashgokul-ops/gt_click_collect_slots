@@ -4,19 +4,19 @@ location_company,location company boundary,gt.pickup.location,,crud,"[('company_
 
 location_operator,location operator,gt.pickup.location,group_operator,r,"['|', ('operator_ids', 'in', [user.id]), ('manager_id', '=', user.id)]"
 
-location_manager,location manager,gt.pickup.location,group_manager,cru,
+location_manager,location manager,gt.pickup.location,group_manager,cru,"['|',('operator_ids','in',[user.id]),('manager_id','=',user.id)]"
 
 schedule_company,schedule company boundary,gt.pickup.schedule,,crud,"[('company_id', 'in', company_ids)]"
 
 schedule_operator,schedule operator,gt.pickup.schedule,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
-schedule_manager,schedule manager,gt.pickup.schedule,group_manager,cru,
+schedule_manager,schedule manager,gt.pickup.schedule,group_manager,cru,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
 
 closure_company,closure company boundary,gt.pickup.closure,,crud,"[('company_id', 'in', company_ids)]"
 
 closure_operator,closure operator,gt.pickup.closure,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
-closure_manager,closure manager,gt.pickup.closure,group_manager,cru,
+closure_manager,closure manager,gt.pickup.closure,group_manager,cru,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
 
 slot_company,slot company boundary,gt.pickup.slot,,crud,"[('company_id', 'in', company_ids)]"
 
