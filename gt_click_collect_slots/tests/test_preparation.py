@@ -159,9 +159,11 @@ class TestPreparation(PickupCase):
 
     def test_t117_native_permissions(self):
         self.line.move_ids._do_unreserve()
-        self.employee.group_ids -= self.env.ref('stock.group_stock_user')
         b = self.booking.with_user(self.employee)
         b.action_claim()
+        # Native sale roles can themselves grant stock permissions in Odoo 20.
+        # Remove both native grant sources, retaining the pickup operator role.
+        self.employee.group_ids = self.env.ref('gt_click_collect_slots.group_operator') | self.env.ref('base.group_user')
         with self.assertRaises(AccessError): b.action_reserve_stock()
 
     def test_t119_t120_missing_tracking(self):

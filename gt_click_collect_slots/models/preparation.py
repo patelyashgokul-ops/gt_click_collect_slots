@@ -173,9 +173,15 @@ class Booking(models.Model):
         all_moves = order.order_line.move_ids
         finals = all_moves.filtered(lambda m: not m.origin_returned_move_id and m.location_id.usage != 'customer'
             and m.location_dest_id.usage == 'customer' and m.state != 'cancel')
-        upstream = self.env['stock.move']
-        frontier = finals.move_orig_ids
-        visited = finals
+        # Odoo 20 standard routes use push rules: final operations may only
+        # be generated when the preceding transfer is completed. Map existing
+        # sale-linked internal stages before a final picking exists.
+        internal_types = warehouse.pick_type_id | warehouse.pack_type_id
+        upstream = all_moves.filtered(lambda m: m.state != 'cancel' and not m.origin_returned_move_id
+            and m.location_id.usage == 'internal' and m.location_dest_id.usage == 'internal'
+            and m.picking_type_id in internal_types)
+        frontier = (finals | upstream).move_orig_ids
+        visited = finals | upstream
         for _depth in range(12):
             frontier = frontier - visited
             if not frontier:
@@ -230,7 +236,11 @@ class Booking(models.Model):
             if not product.is_storable:
                 problems.append('Unsupported physical product: enable native inventory tracking.')
             if not moves:
-                problems.append('Missing native stock operations.')
+                pending = upstream.filtered(lambda m: m.sale_line_id == line and m.state != 'cancel')
+                if pending and warehouse.delivery_steps != 'ship_only':
+                    problems.append('Final handover awaits native internal preparation and push rules.')
+                else:
+                    problems.append('Missing native stock operations.')
             if unit.compare(represented, required) != 0:
                 problems.append('Native handover demand does not match the complete sale quantity.')
             required_stages = self.env['stock.picking.type']
@@ -243,7 +253,10 @@ class Booking(models.Model):
                     and m.product_id == product and m.sale_line_id == line and m.state != 'cancel')
                 completed = sum(m.quantity_product_uom for m in stage_moves if m.state == 'done')
                 if not stage_moves:
-                    problems.append('Unsupported inventory route: missing required native preparation stage.')
+                    if upstream.filtered(lambda m: m.sale_line_id == line and m.state not in ('done', 'cancel')):
+                        problems.append('Required internal preparation is incomplete.')
+                    else:
+                        problems.append('Unsupported inventory route: missing required native preparation stage.')
                 elif unit.compare(completed, required) < 0:
                     problems.append('Required internal preparation is incomplete.')
             for move in moves:
@@ -387,7 +400,7 @@ class Booking(models.Model):
             raise ValidationError('Assign an active employee to a confirmed booking first.')
         rows, upstream, final, errors = self._stock_evidence()
         # Missing/unsupported stock is visible and persistent; the action returns normally.
-        if not rows or not final or any('Unsupported' in e or 'Missing native' in e or 'Unexpected' in e for e in errors):
+        if not rows or not (final or upstream) or any('Unsupported' in e or 'Missing native' in e or 'Unexpected' in e for e in errors):
             self._recheck()
             return False
         self._op_write({'state': 'preparing', 'preparation_datetime': fields.Datetime.now(), 'prepared_by_id': self.env.uid})
