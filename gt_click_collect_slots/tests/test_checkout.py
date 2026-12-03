@@ -1,5 +1,6 @@
 """Phase 2 service/commitment tests, with actual native sale confirmation."""
 from datetime import timedelta
+import json
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import tagged
@@ -106,6 +107,40 @@ class TestCheckout(PickupCase):
         self.assertEqual(booking.state, 'cancelled')
         self.assertFalse(self.order._gt_requires_slot())
         self.order._gt_handover_guard()
+
+    def test_native_same_pickup_refresh_preserves_hold(self):
+        payload = self.location.warehouse_id._prepare_pickup_location_data()
+        self.order.partner_shipping_id.pickup_location_data = payload
+        booking = self.reserve()
+        expiry = booking.hold_expiry
+        for _ in range(2):
+            self.order.set_pickup_location(json.dumps(payload))
+        self.assertEqual(booking.state, 'held')
+        self.assertEqual(booking.hold_expiry, expiry)
+        self.assertEqual(self.order._gt_bookings().filtered(lambda b: b.state == 'held'), booking)
+        self.assertTrue(booking._revalidate())
+
+    def test_changed_pickup_payload_releases_hold(self):
+        payload = self.location.warehouse_id._prepare_pickup_location_data()
+        self.order.partner_shipping_id.pickup_location_data = payload
+        booking = self.reserve()
+        self.order.with_context(_gt_delivery_refresh=True).set_pickup_location(json.dumps(dict(payload, name='Changed pickup address')))
+        self.assertEqual(booking.state, 'cancelled')
+        self.assertFalse(self.order._gt_bookings().filtered(lambda b: b.state == 'held'))
+
+    def test_expired_hold_native_refresh_does_not_extend(self):
+        payload = self.location.warehouse_id._prepare_pickup_location_data()
+        self.order.partner_shipping_id.pickup_location_data = payload
+        booking = self.reserve()
+        expiry = booking.hold_expiry
+        with at_time(expiry+timedelta(seconds=1)):
+            self.order.with_context(keep_pickup_location=True)._set_delivery_method(self.order.carrier_id, rate=0)
+            self.order.set_pickup_location(json.dumps(payload))
+            self.assertEqual(booking.hold_expiry, expiry)
+            self.slot._counts()
+            self.assertEqual(self.slot.held_count, 0)
+            with self.assertRaises(ValidationError):
+                self.order._gt_require_hold()
 
     def test_t54_store_change(self):
         booking = self.reserve()
