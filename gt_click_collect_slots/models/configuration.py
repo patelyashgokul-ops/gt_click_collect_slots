@@ -1,5 +1,3 @@
-from datetime import datetime, time, timedelta
-
 import pytz
 
 from odoo import api, fields, models
@@ -36,15 +34,35 @@ class Location(models.Model):
     schedule_ids = fields.One2many('gt.pickup.schedule', 'location_id')
     closure_ids = fields.One2many('gt.pickup.closure', 'location_id')
     revision = fields.Integer(default=0, readonly=True)
+    generated_at = fields.Datetime(default='1970-01-01 00:00:00', readonly=True, copy=False)
+    slot_count = fields.Integer(compute='_compute_counts')
+    booking_count = fields.Integer(compute='_compute_counts')
 
     def init(self):
         self.env.cr.execute('CREATE UNIQUE INDEX IF NOT EXISTS gt_pickup_policy_active_unique ON gt_pickup_location(company_id, warehouse_id) WHERE active')
 
     def _lock(self):
         # UPDATE deliberately creates a new row version under REPEATABLE READ.
+        self.flush_recordset()
         for location in self.sorted('id'):
             self.env.cr.execute('UPDATE gt_pickup_location SET revision=revision+1 WHERE id=%s', [location.id])
         self.invalidate_recordset()
+
+    def _mark_generated(self):
+        super(Location, self.sudo()).write({'generated_at': fields.Datetime.now()})
+
+    def _compute_counts(self):
+        for location in self:
+            location.slot_count = self.env['gt.pickup.slot'].search_count([('location_id', '=', location.id)])
+            location.booking_count = self.env['gt.pickup.booking'].search_count([('location_id', '=', location.id)])
+
+    def action_slots(self):
+        self.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': 'Pickup slots', 'res_model': 'gt.pickup.slot', 'view_mode': 'list,calendar,form', 'domain': [('location_id', 'in', self.ids)]}
+
+    def action_bookings(self):
+        self.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': 'Pickup reservations', 'res_model': 'gt.pickup.booking', 'view_mode': 'list,form', 'domain': [('location_id', 'in', self.ids)]}
 
     def _audit_configuration(self, kind):
         for r in self:
@@ -52,6 +70,8 @@ class Location(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        if any('revision' in vals or 'generated_at' in vals for vals in vals_list):
+            raise AccessError('Scheduling service metadata cannot be supplied manually.')
         records = super().create(vals_list)
         records._audit_configuration('policy_created')
         return records
@@ -69,14 +89,20 @@ class Location(models.Model):
                 raise ValidationError('Warehouse and websites must belong to the policy company.')
 
     def write(self, vals):
-        self._lock()
-        protected = {'warehouse_id', 'company_id', 'timezone', 'slot_minutes', 'capacity', 'website_ids', 'active'}
-        if protected.intersection(vals) and self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', self.ids)]):
-            raise ValidationError('Policy has booking history; protected scheduling fields cannot change.')
-        result = super().write(vals)
-        for r in self:
-            self.env['gt.pickup.event']._append({'company_id': r.company_id.id, 'location_id': r.id, 'event_type': 'configuration_changed', 'details': ', '.join(sorted(vals))})
-        return result
+        self.check_access('write')
+        if {'revision', 'generated_at'}.intersection(vals):
+            raise AccessError('Scheduling service metadata cannot be supplied manually.')
+        with self.env.cr.savepoint():
+            self._lock()
+            identity = {'warehouse_id', 'company_id', 'timezone', 'website_ids'}
+            changed_identity = any(key in vals and (key == 'website_ids' or vals[key] != (r[key].id if key in ('warehouse_id', 'company_id') else r[key])) for r in self for key in identity)
+            if changed_identity and self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', self.ids)]):
+                raise ValidationError('Policy has booking history; warehouse, company, timezone and website identity are protected.')
+            result = super().write(vals)
+            for location in self:
+                self.env['gt.pickup.slot']._reconcile(location)
+                self.env['gt.pickup.event']._append({'company_id': location.company_id.id, 'location_id': location.id, 'event_type': 'configuration_changed', 'details': ', '.join(sorted(vals))})
+            return result
 
     def unlink(self):
         raise AccessError('Archive pickup policies to preserve history.')
@@ -98,22 +124,28 @@ class Schedule(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))._lock()
-        self._guard_bookings([v['location_id'] for v in vals_list])
-        records = super().create(vals_list)
-        records.location_id._audit_configuration('schedule_created')
-        return records
-
-    def _guard_bookings(self, location_ids):
-        if self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', location_ids), ('state', 'not in', ['cancelled', 'expired'])]):
-            raise ValidationError('Review existing reservations before changing opening hours.')
+        with self.env.cr.savepoint():
+            locations = self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))
+            locations._lock()
+            records = super().create(vals_list)
+            for location in locations:
+                self.env['gt.pickup.slot']._reconcile(location)
+            locations._audit_configuration('schedule_created')
+            return records
 
     def write(self, vals):
-        (self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', [])))._lock()
-        self._guard_bookings(self.location_id.ids + ([vals['location_id']] if vals.get('location_id') else []))
-        result = super().write(vals)
-        self.location_id._audit_configuration('schedule_changed')
-        return result
+        self.check_access('write')
+        with self.env.cr.savepoint():
+            locations = self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', []))
+            locations._lock()
+            result = super().write(vals)
+            for location in locations:
+                self.env['gt.pickup.slot']._reconcile(location)
+            locations._audit_configuration('schedule_changed')
+            return result
+
+    def unlink(self):
+        raise AccessError('Archive opening intervals to preserve configuration history.')
 
     @api.constrains('location_id', 'weekday', 'opening_minute', 'closing_minute', 'capacity_override', 'active')
     def _validate_interval(self):
@@ -149,15 +181,25 @@ class Closure(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))._lock()
-        self.env['gt.pickup.schedule']._guard_bookings([v['location_id'] for v in vals_list])
-        records = super().create(vals_list)
-        records.location_id._audit_configuration('closure_created')
-        return records
+        with self.env.cr.savepoint():
+            locations = self.env['gt.pickup.location'].browse(sorted({v['location_id'] for v in vals_list}))
+            locations._lock()
+            records = super().create(vals_list)
+            for location in locations:
+                self.env['gt.pickup.slot']._reconcile(location)
+            locations._audit_configuration('closure_created')
+            return records
 
     def write(self, vals):
-        (self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', [])))._lock()
-        self.env['gt.pickup.schedule']._guard_bookings(self.location_id.ids + ([vals['location_id']] if vals.get('location_id') else []))
-        result = super().write(vals)
-        self.location_id._audit_configuration('closure_changed')
-        return result
+        self.check_access('write')
+        with self.env.cr.savepoint():
+            locations = self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', []))
+            locations._lock()
+            result = super().write(vals)
+            for location in locations:
+                self.env['gt.pickup.slot']._reconcile(location)
+            locations._audit_configuration('closure_changed')
+            return result
+
+    def unlink(self):
+        raise AccessError('Archive closures to preserve configuration history.')

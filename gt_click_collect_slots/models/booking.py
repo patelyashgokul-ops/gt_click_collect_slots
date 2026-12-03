@@ -76,12 +76,13 @@ class Slot(models.Model):
 
     def _lock(self):
         self.flush_recordset()
-        for slot_id in sorted(self.ids):
-            self.env.cr.execute('UPDATE gt_pickup_slot SET revision=COALESCE(revision,0)+1 WHERE id=%s', [slot_id])
+        if self:
+            self.env.cr.execute('SELECT id FROM gt_pickup_slot WHERE id=ANY(%s) ORDER BY id FOR UPDATE', [self.ids])
+            self.env.cr.execute('UPDATE gt_pickup_slot SET revision=COALESCE(revision,0)+1 WHERE id=ANY(%s)', [self.ids])
         self.invalidate_recordset()
 
     @api.model
-    def _windows(self, location):
+    def _windows(self, location, day=None):
         """Pure local calendar. Skip DST gaps, folds and offset-changing intervals."""
         tz = pytz.timezone(location.timezone)
         today = pytz.UTC.localize(fields.Datetime.now()).astimezone(tz).date()
@@ -90,8 +91,10 @@ class Slot(models.Model):
         result = {}
         if not location.active:
             return result
-        for offset in range(location.horizon_days+1):
-            day = today+timedelta(days=offset)
+        if day is not None and not today <= day <= today+timedelta(days=location.horizon_days):
+            return result
+        days = [day] if day is not None else [today+timedelta(days=offset) for offset in range(location.horizon_days+1)]
+        for day in days:
             day_closures = closures.filtered(lambda c: c.date_from <= day <= c.date_to)
             for schedule in schedules.filtered(lambda s: s.weekday == str(day.weekday())):
                 for minute in range(schedule.opening_minute, schedule.closing_minute-location.slot_minutes+1, location.slot_minutes):
@@ -276,7 +279,8 @@ class Booking(models.Model):
         now = fields.Datetime.now()
         if not location.active or not slot.active or slot.start_datetime < now+timedelta(minutes=location.preparation_minutes):
             raise ValidationError('Slot is no longer available within preparation time.')
-        if (slot.start_datetime, slot.end_datetime) not in self.env['gt.pickup.slot']._windows(location):
+        day = pytz.UTC.localize(slot.start_datetime).astimezone(pytz.timezone(location.timezone)).date()
+        if (slot.start_datetime, slot.end_datetime) not in self.env['gt.pickup.slot']._windows(location, day=day):
             raise ValidationError('Slot is outside the current horizon, working hours or closure policy.')
 
     def _locked(self, destination=None):
