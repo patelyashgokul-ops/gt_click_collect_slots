@@ -1,0 +1,78 @@
+"""Reusable native pickup fixtures for this and later development phases."""
+from datetime import datetime
+from unittest.mock import patch
+
+from odoo import fields
+from odoo.tests import TransactionCase
+from odoo.tests.common import new_test_user
+
+
+def at_time(value):
+    return patch('odoo.fields.Datetime.now', return_value=value)
+
+
+class PickupFixtures:
+    def __init__(self, env):
+        self.env = env
+
+    def company(self, name='Pickup second company'):
+        return self.env['res.company'].create({'name': name})
+
+    def warehouse(self, company=None, code='TCC', name='Pickup test warehouse'):
+        company = company or self.env.company
+        return self.env['stock.warehouse'].with_company(company).create({'name': name, 'code': code, 'company_id': company.id})
+
+    def location(self, warehouse, **values):
+        return self.env['gt.pickup.location'].with_company(warehouse.company_id).create(dict({
+            'name': 'Test pickup', 'warehouse_id': warehouse.id,
+            'company_id': warehouse.company_id.id, 'preparation_minutes': 0,
+            'horizon_days': 2, 'cutoff_minutes': 0,
+        }, **values))
+
+    def schedule(self, location, weekday=None, opening=0, closing=1440, **values):
+        return self.env['gt.pickup.schedule'].with_company(location.company_id).create(dict({
+            'location_id': location.id, 'weekday': str(fields.Datetime.now().weekday() if weekday is None else weekday),
+            'opening_minute': opening, 'closing_minute': closing,
+        }, **values))
+
+    def website(self, company=None, name='Pickup test website'):
+        company = company or self.env.company
+        return self.env['website'].with_company(company).create({'name': name, 'company_id': company.id})
+
+    def order(self, location, website=None):
+        env = self.env['sale.order'].with_company(location.company_id).env
+        product = env['product.product'].create({'name': 'Pickup service', 'type': 'service', 'company_id': location.company_id.id})
+        carrier = env['delivery.carrier'].create({'name': 'Test pickup', 'delivery_type': 'in_store', 'product_id': product.id, 'company_id': location.company_id.id})
+        carrier.warehouse_ids = location.warehouse_id
+        partner = env['res.partner'].create({'name': 'Pickup customer', 'pickup_location_data': {'id': location.warehouse_id.id}, 'pickup_delivery_method_id': carrier.id})
+        return env['sale.order'].create({'partner_id': partner.id, 'partner_shipping_id': partner.id, 'carrier_id': carrier.id, 'warehouse_id': location.warehouse_id.id, 'website_id': website.id if website else False})
+
+    def closure(self, location, day, **values):
+        return self.env['gt.pickup.closure'].with_company(location.company_id).create(dict({
+            'location_id': location.id, 'date_from': day, 'date_to': day, 'reason': 'Test closure',
+        }, **values))
+
+    def user(self, login='pickup_restricted', manager=False, company=None, sales=False):
+        company = company or self.env.company
+        groups = 'base.group_user,gt_click_collect_slots.group_' + ('manager' if manager else 'operator')
+        if sales:
+            groups += ',sales_team.group_sale_salesman_all_leads'
+        return new_test_user(self.env.with_context(no_reset_password=True), login=login, groups=groups, company_id=company.id, company_ids=[(6, 0, [company.id])])
+
+
+class PickupCase(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        clock = at_time(datetime(2030, 1, 7, 8, 1))
+        clock.start()
+        cls.addClassCleanup(clock.stop)
+        cls.factory = PickupFixtures(cls.env)
+        cls.location = cls.factory.location(cls.factory.warehouse())
+        cls.schedule = cls.factory.schedule(cls.location)
+
+    def _order_and_slots(self):
+        return self.factory.order(self.location), self.env['gt.pickup.slot']._generate(self.location)
+
+    def _operator(self):
+        return self.factory.user()

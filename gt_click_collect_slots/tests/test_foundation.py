@@ -3,22 +3,11 @@ from unittest.mock import patch
 from odoo import fields
 from odoo.tests import TransactionCase, tagged
 from odoo.exceptions import AccessError, ValidationError
+from .common import PickupCase
 
 
 @tagged('post_install', '-at_install')
-class TestFoundation(TransactionCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        warehouse = cls.env['stock.warehouse'].create({'name': 'Pickup test warehouse', 'code': 'TCC', 'company_id': cls.env.company.id})
-        cls.location = cls.env['gt.pickup.location'].create({
-            'name': 'Test pickup', 'warehouse_id': warehouse.id,
-            'company_id': cls.env.company.id, 'preparation_minutes': 0, 'horizon_days': 2,
-        })
-        cls.schedule = cls.env['gt.pickup.schedule'].create({
-            'location_id': cls.location.id, 'weekday': str(fields.Datetime.now().weekday()),
-            'opening_minute': 0, 'closing_minute': 1440,
-        })
+class TestFoundation(PickupCase):
 
     def test_t02_valid_location(self):
         self.assertEqual(self.location.capacity, 5)
@@ -78,13 +67,7 @@ class TestFoundation(TransactionCase):
         self.assertFalse(self.env['gt.pickup.booking'].search([('sale_order_id', '=', order.id)]))
 
     def _order_and_slots(self):
-        product = self.env['product.product'].create({'name': 'Pickup service', 'type': 'service'})
-        carrier = self.env['delivery.carrier'].create({'name': 'Test pickup', 'delivery_type': 'in_store', 'product_id': product.id, 'company_id': self.env.company.id})
-        carrier.warehouse_ids = self.location.warehouse_id
-        partner = self.env['res.partner'].create({'name': 'Pickup customer', 'pickup_location_data': {'id': self.location.warehouse_id.id}, 'pickup_delivery_method_id': carrier.id})
-        order = self.env['sale.order'].create({'partner_id': partner.id, 'partner_shipping_id': partner.id, 'carrier_id': carrier.id, 'warehouse_id': self.location.warehouse_id.id})
-        slots = self.env['gt.pickup.slot']._generate(self.location)
-        return order, slots
+        return super()._order_and_slots()
 
     def test_t17_reservation(self):
         order, slots = self._order_and_slots()
@@ -146,10 +129,13 @@ class TestFoundation(TransactionCase):
         self.assertEqual(len(booking.event_ids), count)
 
     def test_t30_capacity_reduction(self):
+        self.location.capacity = 2
         order, slots = self._order_and_slots()
         self.env['gt.pickup.booking']._hold(order, slots[0])
+        self.env['gt.pickup.booking']._hold(order.copy(), slots[0])
         with self.assertRaises(ValidationError):
             self.location.capacity = 1
+        self.assertEqual(self.location.capacity, 2)
 
     def test_t31_policy_protected(self):
         order, slots = self._order_and_slots()
@@ -180,18 +166,21 @@ class TestFoundation(TransactionCase):
             self.assertFalse(slot.start_datetime.hour == 12)
 
     def test_t08_holiday(self):
-        self.env['gt.pickup.closure'].create({'location_id': self.location.id, 'date_from': fields.Date.today(), 'date_to': fields.Date.today(), 'reason': 'Holiday'})
+        self.factory.closure(self.location, fields.Datetime.now().date())
         self.assertFalse(self.env['gt.pickup.slot']._generate(self.location))
 
     def test_t09_partial_closure(self):
-        self.env['gt.pickup.closure'].create({'location_id': self.location.id, 'date_from': fields.Date.today(), 'date_to': fields.Date.today(), 'reason': 'Lunch', 'partial': True, 'opening_minute': 0, 'closing_minute': 720})
+        self.factory.closure(self.location, fields.Datetime.now().date(), partial=True, opening_minute=0, closing_minute=720)
         for slot in self.env['gt.pickup.slot']._generate(self.location):
             self.assertGreaterEqual(slot.start_datetime.hour, 12)
 
     def test_t10_timezone(self):
         self.location.timezone = 'Asia/Kolkata'
-        for slot in self.env['gt.pickup.slot']._generate(self.location):
-            self.assertIn(slot.start_datetime.minute, (0, 30))
+        self.schedule.write({'opening_minute': 840, 'closing_minute': 900})
+        from datetime import datetime
+        slots = self.env['gt.pickup.slot']._generate(self.location)
+        self.assertEqual(slots[0].start_datetime, datetime(2030, 1, 7, 8, 30))
+        self.assertEqual(slots[0].end_datetime, datetime(2030, 1, 7, 9, 0))
 
     def test_t11_dst(self):
         self.location.timezone = 'America/New_York'
@@ -228,8 +217,7 @@ class TestFoundation(TransactionCase):
         self.assertEqual(booking.slot_id, slots[0])
 
     def _operator(self):
-        from odoo.tests.common import new_test_user
-        return new_test_user(self.env, login='pickup_restricted', groups='base.group_user,gt_click_collect_slots.group_operator')
+        return super()._operator()
 
     def test_t34_restricted_operator(self):
         user = self._operator()
