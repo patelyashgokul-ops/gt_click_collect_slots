@@ -2,7 +2,7 @@
 from datetime import timedelta
 import os
 import logging
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError, UserError
@@ -331,7 +331,9 @@ class TestCollection(PickupCase):
     def test_t234_t235_failure_retry(self):
         self.ready()
         event = self.events('ready')
-        event.mail_id.sudo().write({'state': 'exception', 'failure_reason': 'SMTP unavailable'})
+        with patch.object(type(self.env['ir.mail_server']), '_connect__', side_effect=OSError('Isolated SMTP unavailable')):
+            event.mail_id.sudo().send()
+        self.assertEqual(event.mail_id.state, 'exception')
         self.env['gt.pickup.notification'].sudo()._cron_notifications()
         self.assertEqual(event.state, 'failed')
         self.assertEqual(self.b.state, 'ready')
@@ -344,6 +346,26 @@ class TestCollection(PickupCase):
             ordinary._update({'state': 'failed'})
         self.assertEqual(ordinary.retry_count, 3)
         self.assertFalse(ordinary.with_user(self.manager).action_retry())
+
+    def test_notification_secure_recovery(self):
+        c = self.ready()
+        old = self.events('ready')
+        with patch.object(type(self.env['ir.mail_server']), '_connect__', side_effect=OSError('Isolated SMTP unavailable')):
+            old.mail_id.sudo().send()
+        self.env['gt.pickup.notification'].sudo()._cron_notifications()
+        with at_time(c.issued_at+timedelta(seconds=61)):
+            self.assertFalse(self.b.with_user(self.manager)._regenerate('Customer did not receive email'))
+            replacement = self.events('replacement')
+            with patch.object(type(self.env['ir.mail_server']), '_connect__', return_value=MagicMock()), \
+                    patch.object(type(self.env['ir.mail_server']), 'send_email', return_value='<isolated-test@example.invalid>'):
+                replacement.mail_id.sudo().send()
+            self.assertEqual(replacement.mail_id.state, 'sent')
+            self.env['gt.pickup.notification'].sudo()._cron_notifications()
+        self.assertEqual(replacement.state, 'processed')
+        self.assertFalse(replacement.mail_id)
+        self.assertEqual(old.state, 'invalidated')
+        self.assertEqual(c.state, 'invalidated')
+        self.assertEqual(self.b.state, 'ready')
 
     def test_t236_missing_recipient(self):
         self.b.sale_order_id.partner_id.sudo().email = False
