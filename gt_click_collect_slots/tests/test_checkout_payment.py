@@ -96,9 +96,11 @@ class TestCheckoutPayment(PickupCase):
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
 
     def test_t74_duplicate_late(self):
+        self.location.manager_id = self.factory.user(login='gt_late_review_manager', manager=True, sales=True)
         tx = self.late_full()
         count = len(self.booking.event_ids)
         activities = self.order.activity_ids
+        self.assertEqual(len(activities), 1)
         tx._post_process_with_lock()
         self.order._gt_commit()
         self.assertEqual(len(self.booking.event_ids), count)
@@ -131,7 +133,13 @@ class TestCheckoutPayment(PickupCase):
 
     def test_t86_manager_resolution(self):
         self.late_full()
-        replacement = self.booking._manager_assign(self.slots[5], 'Customer agreed to next available time')
+        manager = self.factory.user(login='gt_resolution_manager', manager=True, sales=True)
+        wizard = self.env['gt.pickup.manage'].with_user(manager).create({
+            'booking_id': self.booking.id, 'operation': 'assign', 'destination_id': self.slots[5].id,
+            'reason': 'Customer agreed to next available time',
+        })
+        wizard.action_apply()
+        replacement = self.order._gt_bookings().filtered(lambda b: b.state == 'booked')
         self.assertEqual(replacement.state, 'booked')
         self.assertEqual(replacement.slot_id, self.slots[5])
         self.assertFalse(self.order.gt_pickup_exception)
@@ -140,7 +148,8 @@ class TestCheckoutPayment(PickupCase):
 
     def test_t87_no_manager_capacity_override(self):
         self.late_full()
-        with self.assertRaises(ValidationError): self.booking._manager_assign(self.slot, 'Manager cannot overbook')
+        manager = self.factory.user(login='gt_capacity_manager', manager=True, sales=True)
+        with self.assertRaises(ValidationError): self.booking.with_user(manager)._manager_assign(self.slot, 'Manager cannot overbook')
         self.assertTrue(self.order.gt_pickup_exception)
 
     def test_t95_stale_failure(self):
