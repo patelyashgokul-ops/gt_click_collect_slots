@@ -31,7 +31,7 @@
         <p class="gt-message" role="status" aria-live="polite">Checking pickup availability…</p>
         <label class="form-label" for="gt-pickup-date">Pickup date</label>
         <select class="gt-date form-select mb-3" id="gt-pickup-date"/>
-        <div class="gt-slots d-flex flex-wrap gap-2" role="group" aria-label="Available pickup times"/>
+        <div class="gt-slots gap-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))" role="group" aria-label="Available pickup times"/>
         <p class="gt-selected mt-3 mb-1"/>
         <p class="gt-countdown small" role="status" aria-live="off"/>
         <div class="d-flex flex-wrap gap-2">

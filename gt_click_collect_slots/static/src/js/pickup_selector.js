@@ -96,7 +96,13 @@ export class PickupSelector extends Interaction {
             const selected = slot.reference === this.selected;
             button.className = selected ? 'btn btn-primary' : 'btn btn-outline-primary';
             button.setAttribute('aria-pressed', String(selected));
-            button.textContent = `${slot.start} – ${slot.end}` + (slot.remaining === undefined ? '' : _t(' (%s remaining)', slot.remaining));
+            button.textContent = `${slot.start} – ${slot.end}`;
+            if (slot.remaining !== undefined) {
+                const capacity = document.createElement('small');
+                capacity.className = 'd-block';
+                capacity.textContent = _t('%s remaining', slot.remaining);
+                button.append(capacity);
+            }
             group.append(button);
         }
     }

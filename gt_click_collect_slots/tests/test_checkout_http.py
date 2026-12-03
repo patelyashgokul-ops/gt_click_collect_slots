@@ -92,3 +92,32 @@ class TestCheckoutHttp(HttpCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.url_open('/shop/pickup/reserve').status_code, 405)
         self.assertFalse(self.order._gt_bookings())
+
+    def test_valid_native_transaction_initiation(self):
+        self.login()
+        self.assertEqual(self.post('/shop/pickup/reserve', slot=self.slot.id).status_code, 200)
+        provider = self.env.ref('website_sale_collect.payment_provider_on_site')
+        method = provider._get_pm_from_code('pay_on_site')
+        response = self.url_open('/shop/payment/transaction/%s' % self.order.id, json={
+            'jsonrpc': '2.0', 'method': 'call', 'params': {
+                'access_token': self.order._portal_ensure_token(), 'provider_id': provider.id,
+                'payment_method_id': method.id, 'flow': 'redirect', 'tokenization_requested': False,
+                'landing_route': '/shop/payment/validate'}, 'id': 1,
+        }, timeout=60)
+        data = response.json()
+        self.assertFalse(data.get('error'), str(data.get('error', {}).get('message')))
+        self.assertNotEqual(data.get('result', {}).get('state'), 'error')
+        self.env.invalidate_all()
+        self.assertEqual(len(self.order.transaction_ids), 1)
+        self.assertEqual(self.order._gt_bookings().state, 'held')
+
+    def test_t75_native_zero_checkout_route(self):
+        self.order.order_line.price_unit = 0
+        self.order._gt_select(self.slot.id)
+        self.authenticate(None, None, session_extra={'sale_order_id': self.order.id, 'sale_last_order_id': self.order.id})
+        response = self.url_open('/shop/payment/validate', timeout=60)
+        self.assertEqual(response.status_code, 200)
+        self.env.invalidate_all()
+        self.assertEqual(self.order.state, 'sale')
+        self.assertEqual(self.order._gt_bookings().state, 'booked')
+        self.assertFalse(self.order.transaction_ids)

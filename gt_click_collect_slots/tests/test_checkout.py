@@ -267,3 +267,12 @@ class TestCheckout(PickupCase):
             with at_time(started+timedelta(minutes=minutes)):
                 booking._extend_hold()
         self.assertLessEqual(booking.hold_expiry, started+timedelta(minutes=60))
+
+    def test_native_outbound_move_guard(self):
+        self.confirm()
+        moves = self.order.picking_ids.move_ids.filtered(lambda m: m.location_dest_id.usage == 'customer')
+        self.assertTrue(moves)
+        self.order._gt_exception('Native outbound guard test')
+        with self.assertRaises(ValidationError):
+            moves._action_done()
+        self.assertFalse(moves.filtered(lambda m: m.state == 'done'))
