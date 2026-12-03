@@ -222,7 +222,7 @@ class TestCheckout(PickupCase):
     def test_t88_fulfillment(self):
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
         self.confirm()
-        self.order._gt_handover_guard()
+        with self.assertRaises(ValidationError): self.order._gt_handover_guard()
         self.order._gt_exception('Review required')
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
 
@@ -230,7 +230,7 @@ class TestCheckout(PickupCase):
         self.order.carrier_id = False
         self.assertFalse(self.order._gt_requires_slot())
         self.order.action_confirm()
-        self.order._gt_handover_guard()
+        with self.assertRaises(ValidationError): self.order._gt_handover_guard()
         self.assertFalse(self.order._gt_bookings())
 
     def test_t93_unmanaged(self):
@@ -246,7 +246,7 @@ class TestCheckout(PickupCase):
         self.confirm()
         self.website.gt_slots_enabled = False
         self.assertTrue(self.order._gt_requires_slot())
-        self.order._gt_handover_guard()
+        with self.assertRaises(ValidationError): self.order._gt_handover_guard()
         self.order._gt_exception('Review required')
         with self.assertRaises(ValidationError): self.order._gt_handover_guard()
 
@@ -283,6 +283,7 @@ class TestCheckout(PickupCase):
         self.order.invalidate_recordset()
         self.order._gt_exception('Legacy committed order missing pickup reservation')
         manager = self.factory.user(login='gt_no_hold_manager', manager=True, sales=True)
+        self.location.manager_id = manager
         order = self.order.with_user(manager)
         self.assertEqual(order.action_gt_assign_pickup()['res_model'], 'gt.pickup.order.assign')
         wizard = self.env['gt.pickup.order.assign'].with_user(manager).create({
@@ -291,4 +292,4 @@ class TestCheckout(PickupCase):
         wizard.action_apply()
         self.assertFalse(self.order.gt_pickup_exception)
         self.assertEqual(self.order._gt_bookings().state, 'booked')
-        self.order._gt_handover_guard()
+        with self.assertRaises(ValidationError): self.order._gt_handover_guard()

@@ -68,6 +68,7 @@ class TestExtendedFoundation(PickupCase):
 
     def test_manager_service_and_wizard(self):
         user = self.factory.user(manager=True, sales=True)
+        self.location.manager_id = user
         order, slots = self._order_and_slots()
         model = self.env['gt.pickup.booking'].with_user(user)
         with self.assertRaises(AccessError):
