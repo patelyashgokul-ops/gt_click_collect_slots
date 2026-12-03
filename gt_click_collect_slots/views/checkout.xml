@@ -42,24 +42,26 @@
     </xpath>
   </template>
   <template id="booking_details">
-    <t t-set="booking" t-value="order._gt_bookings()[:1]"/>
+    <t t-set="booking" t-value="order._gt_bookings().filtered(lambda b: b.company_id == order.company_id and b.sale_order_id == order and b.website_id == order.website_id)[:1]"/>
     <section t-if="order._gt_requires_slot()" class="card p-3 my-3" aria-label="Pickup booking">
       <h4>Pickup details</h4>
       <p t-if="order.gt_pickup_exception or (booking and booking.exception)" class="alert alert-warning">Your order exists, but your pickup time is not confirmed. The store will review pickup scheduling. Please contact the store before travelling.</p>
-      <t t-elif="booking and booking.state in ('booked', 'preparing', 'ready', 'collected')">
-        <p>Your pickup has been scheduled.</p>
+      <t t-elif="booking and booking.state in ('booked', 'preparing', 'ready', 'collected', 'no_show', 'cancelled')">
+        <p class="badge text-bg-primary fs-6" t-out="booking._customer_pickup_status()"/>
         <dl class="row mb-0">
           <dt class="col-sm-4">Order</dt><dd class="col-sm-8" t-out="order.name"/>
           <dt class="col-sm-4">Booking</dt><dd class="col-sm-8" t-out="booking.name"/>
           <dt class="col-sm-4">Pickup location</dt><dd class="col-sm-8" t-out="booking.warehouse_id.name"/>
           <dt class="col-sm-4">Address</dt><dd class="col-sm-8" t-out="booking.warehouse_id.partner_id.contact_address"/>
           <dt class="col-sm-4">Store local time</dt><dd class="col-sm-8" t-out="booking.local_pickup_time"/>
-          <dt class="col-sm-4">Status</dt><dd class="col-sm-8" t-out="dict(booking._fields['state'].selection).get(booking.state)"/>
+          <dt class="col-sm-4">Status</dt><dd class="col-sm-8" t-out="booking._customer_pickup_status()"/>
+        <dt t-if="booking.state == 'collected'" class="col-sm-4">Collected at</dt><dd t-if="booking.state == 'collected'" class="col-sm-8" t-field="booking.collected_datetime"/>
+          <dt class="col-sm-4">Store timezone</dt><dd class="col-sm-8" t-out="booking.location_id.timezone"/>
         </dl>
         <p t-if="order.website_id.gt_show_instructions" t-out="booking.location_id.instructions"/>
-        <p>Please wait until you receive notification that your order is ready for collection.</p>
+        <p t-if="booking.state in ('booked', 'preparing')">Please wait until you receive notification that your order is ready for collection.</p><p t-if="booking.state == 'ready'">Bring the current collection code from your ready email. Only authorized store staff can complete collection.</p>
         <a t-if="booking.state == 'booked' and order.website_id.gt_reschedule_enabled and order.website_id.gt_slots_enabled"
-           t-att-href="'/my/orders/%s/pickup' % order.id" class="btn btn-outline-primary align-self-start">Reschedule pickup</a>
+           t-att-href="order.get_portal_url(suffix='/pickup')" class="btn btn-outline-primary align-self-start">Reschedule pickup</a>
       </t>
       <p t-elif="booking and booking.state == 'cancelled'">This pickup reservation has been cancelled.</p>
       <p t-else="">Pickup scheduling is awaiting order confirmation. A pickup time has not yet been confirmed.</p>

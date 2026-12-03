@@ -6,3 +6,4 @@ from . import test_checkout_http
 from . import test_preparation
 from . import test_preparation_http
 from . import test_preparation_desk
+from . import test_collection
