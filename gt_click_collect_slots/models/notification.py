@@ -94,6 +94,8 @@ class Notification(models.Model):
         b = self.booking_id
         if self.state in ('invalidated', 'disabled', 'processed'):
             return False
+        if not b.location_id.notifications_enabled:
+            return False
         if self.credential_id:
             c = self.credential_id
             c.invalidate_recordset()
@@ -169,6 +171,10 @@ class Notification(models.Model):
                 event._update({'state': 'processed', 'failure_reason': False})
                 # Keep durable event metadata; remove native mail and delegated body.
                 event.mail_id.sudo().unlink()
+            elif event.mail_id.state == 'cancel':
+                event._update({'state': 'invalidated', 'failure_reason': False})
+            elif not event.mail_id and event.state != 'failed':
+                event._fail('Outgoing mail is unavailable. Review recipient configuration; securely replace collection codes.')
             elif event.mail_id.state == 'exception':
                 event._fail('Native mail processing failed. Review outgoing mail configuration; replace secret codes securely.')
             elif event.state == 'failed' and event.retry_count < 3 and not event.credential_id and event.last_attempt < fields.Datetime.now()-timedelta(minutes=15):

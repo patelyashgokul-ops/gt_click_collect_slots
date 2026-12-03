@@ -64,8 +64,10 @@ class TestCollection(PickupCase):
         self.assertTrue(event.mail_id)
         for user in self.employee | self.manager:
             with self.assertRaises(AccessError): c.with_user(user).read(['digest'])
+            with self.assertRaises(AccessError): c.with_user(user).export_data(['digest'])
             with self.assertRaises(AccessError): event.mail_id.with_user(user).read(['body_html'])
             with self.assertRaises(AccessError): event.mail_id.mail_message_id.with_user(user).read(['body'])
+            with self.assertRaises(AccessError): event.mail_id.with_user(user).send()
         self.assertFalse(self.env['mail.message'].with_user(self.employee).search([('id', '=', event.mail_id.mail_message_id.id)]))
 
     def test_t174_missing_secret(self):
@@ -381,6 +383,11 @@ class TestCollection(PickupCase):
         self.assertEqual(self.b.state, 'collected')
         self.env.cr.execute("SELECT column_name FROM information_schema.columns WHERE table_name='gt_pickup_collect_wizard'")
         self.assertNotIn('code', [row[0] for row in self.env.cr.fetchall()])
+
+    def test_t250_other_operator_wizard_protected(self):
+        self.ready()
+        wizard = self.env['gt.pickup.collect.wizard'].with_user(self.manager).create({'booking_id': self.b.id})
+        with self.assertRaises(AccessError): wizard.with_user(self.employee).action_verify_collect(self.code)
 
     def test_t256_audit_immutable(self):
         self.ready()

@@ -75,6 +75,7 @@ class Credential(models.Model):
     invalidated_at = fields.Datetime()
     invalidation_reason = fields.Char()
     issued_by_id = fields.Many2one('res.users', required=True)
+    is_replacement = fields.Boolean(default=False, readonly=True)
     state = fields.Selection([(s, s.title()) for s in ('active', 'locked', 'expired', 'invalidated', 'consumed')], required=True, index=True)
     _version_unique = models.Constraint('UNIQUE(booking_id,version)', 'Credential version already exists.')
     _expiry_check = models.Constraint('CHECK(expires_at > issued_at AND max_attempts BETWEEN 1 AND 10 AND failed_attempts >= 0)', 'Invalid credential policy.')
@@ -145,6 +146,9 @@ class Booking(models.Model):
             ('version', '=', self.credential_version)], limit=1)
 
     def _issue_credential(self, replacement=False):
+        self.ensure_one()
+        if self.state != 'ready' or self._commitment_error() or not self._checks_valid():
+            raise ValidationError('A valid ready booking is required to issue a collection code.')
         key = verification_key()
         now = fields.Datetime.now()
         expiry = min(self.end_datetime + timedelta(minutes=self.location_id.grace_minutes),
@@ -170,7 +174,7 @@ class Booking(models.Model):
             'salt': secrets.token_hex(32), 'digest': 'pending',
             'key_version': hashlib.sha256(key).hexdigest()[:16], 'issued_at': now,
             'expires_at': expiry, 'max_attempts': self.location_id.otp_max_attempts,
-            'issued_by_id': self.env.uid, 'state': 'active'})
+            'issued_by_id': self.env.uid, 'is_replacement': replacement, 'state': 'active'})
         credential._update({'digest': credential._digest_for(code, key)})
         self._event('credential_issued', self.state, self.state, reason=f'Credential version {version}')
         self.env['gt.pickup.notification']._queue(self, 'replacement' if replacement else 'ready',
@@ -207,8 +211,9 @@ class Booking(models.Model):
         if credential and now < credential.issued_at + timedelta(seconds=self.location_id.otp_cooldown_seconds):
             return 'Wait for the collection code replacement cooldown.'
         recent = self.env['gt.pickup.otp'].sudo().search_count([
-            ('booking_id', '=', self.id), ('issued_at', '>', now-timedelta(hours=1))])
-        if recent >= self.location_id.otp_hourly_limit + 1 or self.booking_failed_attempts >= 20:
+            ('booking_id', '=', self.id), ('is_replacement', '=', True),
+            ('issued_at', '>', now-timedelta(hours=1))])
+        if recent >= self.location_id.otp_hourly_limit or self.booking_failed_attempts >= 20:
             return 'Collection security limit reached. Contact the system administrator for review.'
         self._issue_credential(replacement=True)
         self._event('credential_regenerated', 'ready', 'ready',

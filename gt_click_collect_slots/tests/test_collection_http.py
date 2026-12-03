@@ -58,6 +58,19 @@ class TestCollectionHttp(HttpCase):
         # Credential records never receive portal CRUD grants.
         self.assertFalse(self.env['gt.pickup.otp'].with_user(self.customer).has_access('read'))
 
+    def test_collection_rpc_boundaries(self):
+        self.make_ready()
+        self.authenticate(self.employee.login, 'unused')
+        response = self.url_open('/web/dataset/call_kw/gt.pickup.booking/_collect', json={
+            'jsonrpc': '2.0', 'method': 'call', 'id': 1, 'params': {
+                'model': 'gt.pickup.booking', 'method': '_collect', 'args': [[self.booking.id], '004281'], 'kwargs': {}}})
+        self.assertTrue(response.json().get('error'))
+        response = self.url_open('/web/dataset/call_kw/gt.pickup.otp/read', json={
+            'jsonrpc': '2.0', 'method': 'call', 'id': 2, 'params': {
+                'model': 'gt.pickup.otp', 'method': 'read',
+                'args': [self.booking._current_credential().ids, ['digest']], 'kwargs': {}}})
+        self.assertTrue(response.json().get('error'))
+
     def test_t248_cross_company_portal_reschedule(self):
         other_website = self.factory.website(company=self.factory.company('Portal other company'))
         other_website.domain = 'http://other-pickup.example.invalid'
