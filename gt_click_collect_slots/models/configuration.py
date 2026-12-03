@@ -112,6 +112,15 @@ class Location(models.Model):
             if changed_identity and self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', self.ids)]):
                 raise ValidationError('Policy has booking history; warehouse, company, timezone and website identity are protected.')
             result = super().write(vals)
+            if 'preparation_minutes' in vals:
+                from datetime import timedelta
+                for location in self:
+                    if self.env['gt.pickup.booking'].sudo().search_count([
+                        ('location_id', '=', location.id), ('state', '=', 'held'),
+                        ('hold_expiry', '>', fields.Datetime.now()),
+                        ('slot_id.start_datetime', '<', fields.Datetime.now()+timedelta(minutes=location.preparation_minutes)),
+                    ]):
+                        raise ValidationError('Preparation time would invalidate a live checkout hold.')
             for location in self:
                 self.env['gt.pickup.slot']._reconcile(location)
                 changes = [f'{key}: {old} -> {location[key]}' for key, old in sorted(before[location.id].items())]

@@ -280,6 +280,21 @@ class TestExtendedFoundation(PickupCase):
             order.carrier_id = False
         self.assertTrue(order.carrier_id)
 
+    def test_preparation_change_preserves_live_holds(self):
+        order, slots = self._order_and_slots()
+        booking = self.env['gt.pickup.booking']._hold(order, slots[0])
+        with self.assertRaises(ValidationError):
+            self.location.preparation_minutes = 120
+        self.assertEqual(self.location.preparation_minutes, 0)
+        self.assertTrue(booking._revalidate())
+
+    def test_import_cannot_bypass_booking_service(self):
+        user = self.factory.user(manager=True, sales=True)
+        result = self.env['gt.pickup.booking'].with_user(user).load(['name'], [['IMPORTED-BYPASS']])
+        self.assertFalse(result.get('ids'))
+        self.assertTrue(result.get('messages'))
+        self.assertFalse(self.env['gt.pickup.booking'].search([('name', '=', 'IMPORTED-BYPASS')]))
+
     def test_full_standard_nonpickup_confirmation(self):
         partner = self.env['res.partner'].create({'name': 'Standard sale customer'})
         product = self.env['product.product'].create({'name': 'Unrelated service', 'type': 'service'})

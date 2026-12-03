@@ -274,7 +274,7 @@ class Booking(models.Model):
         if slot.company_id != order.company_id or order.company_id != location.company_id or order.warehouse_id != location.warehouse_id:
             raise ValidationError('Order company or warehouse does not match the slot.')
         carrier = order.carrier_id
-        if carrier.delivery_type != 'in_store' or order.warehouse_id not in carrier.warehouse_ids or carrier.company_id and carrier.company_id != order.company_id:
+        if not carrier.active or not location.warehouse_id.active or carrier.delivery_type != 'in_store' or order.warehouse_id not in carrier.warehouse_ids or carrier.company_id and carrier.company_id != order.company_id:
             raise ValidationError('An eligible native pickup order is required.')
         if (order.partner_shipping_id.pickup_location_data or {}).get('id') != location.warehouse_id.id:
             raise ValidationError('Native pickup selection does not match.')
