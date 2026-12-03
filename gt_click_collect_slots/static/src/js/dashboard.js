@@ -37,7 +37,7 @@ export class PickupDashboard extends Component {
     }
     date(value) { return formatDate(deserializeDate(value)); }
     timestamp(value) { return formatDateTime(deserializeDateTime(value)); }
-    entries(value) { return Object.entries(value); }
+    entries(value) { return Object.entries(value || {}); }
     async change(event) {
         const key = event.target.name;
         this.state.filters[key] = key.endsWith("_id") ? Number(event.target.value) || false : event.target.value;
