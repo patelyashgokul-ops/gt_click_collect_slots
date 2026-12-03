@@ -34,7 +34,7 @@ class Location(models.Model):
     schedule_ids = fields.One2many('gt.pickup.schedule', 'location_id')
     closure_ids = fields.One2many('gt.pickup.closure', 'location_id')
     revision = fields.Integer(default=0, readonly=True, copy=False)
-    generated_at = fields.Datetime(default='1970-01-01 00:00:00', readonly=True, copy=False)
+    generated_at = fields.Datetime(default='1970-01-01 00:00:00', readonly=True, copy=False, index=True)
     slot_count = fields.Integer(compute='_compute_counts')
     booking_count = fields.Integer(compute='_compute_counts')
     event_ids = fields.One2many('gt.pickup.event', 'location_id', readonly=True)
@@ -65,9 +65,19 @@ class Location(models.Model):
         self.check_access('read')
         return {'type': 'ir.actions.act_window', 'name': 'Pickup reservations', 'res_model': 'gt.pickup.booking', 'view_mode': 'list,form', 'domain': [('location_id', 'in', self.ids)]}
 
-    def _audit_configuration(self, kind):
+    def _audit_configuration(self, kind, details=None):
         for r in self:
-            self.env['gt.pickup.event']._append({'company_id': r.company_id.id, 'location_id': r.id, 'event_type': kind})
+            self.env['gt.pickup.event']._append({'company_id': r.company_id.id, 'location_id': r.id, 'event_type': kind, 'details': details})
+
+    @api.constrains('operator_ids', 'manager_id', 'company_id')
+    def _validate_team(self):
+        for location in self:
+            for user in location.operator_ids:
+                if user.share or location.company_id not in user.company_ids or not user.has_group('gt_click_collect_slots.group_operator'):
+                    raise ValidationError('Allowed operators must be internal pickup operators in the location company.')
+            user = location.manager_id
+            if user and (user.share or location.company_id not in user.company_ids or not user.has_group('gt_click_collect_slots.group_manager')):
+                raise ValidationError('The responsible manager must be a pickup manager in the location company.')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -95,6 +105,8 @@ class Location(models.Model):
             raise AccessError('Scheduling service metadata cannot be supplied manually.')
         with self.env.cr.savepoint():
             self._lock()
+            availability_fields = {'slot_minutes', 'capacity', 'preparation_minutes', 'horizon_days', 'hold_minutes', 'cutoff_minutes', 'grace_minutes', 'timezone', 'active'}
+            before = {r.id: {key: r[key] for key in availability_fields.intersection(vals)} for r in self}
             identity = {'warehouse_id', 'company_id', 'timezone', 'website_ids'}
             changed_identity = any(key in vals and (key == 'website_ids' or vals[key] != (r[key].id if key in ('warehouse_id', 'company_id') else r[key])) for r in self for key in identity)
             if changed_identity and self.env['gt.pickup.booking'].sudo().search_count([('location_id', 'in', self.ids)]):
@@ -102,7 +114,9 @@ class Location(models.Model):
             result = super().write(vals)
             for location in self:
                 self.env['gt.pickup.slot']._reconcile(location)
-                self.env['gt.pickup.event']._append({'company_id': location.company_id.id, 'location_id': location.id, 'event_type': 'configuration_changed', 'details': ', '.join(sorted(vals))})
+                changes = [f'{key}: {old} -> {location[key]}' for key, old in sorted(before[location.id].items())]
+                changes += sorted(set(vals)-availability_fields)
+                location._audit_configuration('configuration_changed', '; '.join(changes))
             return result
 
     def unlink(self):
@@ -131,18 +145,25 @@ class Schedule(models.Model):
             records = super().create(vals_list)
             for location in locations:
                 self.env['gt.pickup.slot']._reconcile(location)
-            locations._audit_configuration('schedule_created')
+            for record in records:
+                record.location_id._audit_configuration('schedule_created', record._audit_details())
             return records
+
+    def _audit_details(self):
+        self.ensure_one()
+        return f'Interval #{self.id}: weekday={self.weekday}, minutes={self.opening_minute}-{self.closing_minute}, capacity={self.capacity_override or "default"}, active={self.active}'
 
     def write(self, vals):
         self.check_access('write')
         with self.env.cr.savepoint():
             locations = self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', []))
             locations._lock()
+            before = {record.id: record._audit_details() for record in self}
             result = super().write(vals)
             for location in locations:
                 self.env['gt.pickup.slot']._reconcile(location)
-            locations._audit_configuration('schedule_changed')
+            for record in self:
+                locations._audit_configuration('schedule_changed', before[record.id] + ' -> ' + record._audit_details())
             return result
 
     def unlink(self):
@@ -188,18 +209,25 @@ class Closure(models.Model):
             records = super().create(vals_list)
             for location in locations:
                 self.env['gt.pickup.slot']._reconcile(location)
-            locations._audit_configuration('closure_created')
+            for record in records:
+                record.location_id._audit_configuration('closure_created', record._audit_details())
             return records
+
+    def _audit_details(self):
+        self.ensure_one()
+        return f'Closure #{self.id}: {self.date_from} to {self.date_to}, partial={self.partial}, minutes={self.opening_minute}-{self.closing_minute}, active={self.active}'
 
     def write(self, vals):
         self.check_access('write')
         with self.env.cr.savepoint():
             locations = self.location_id | self.env['gt.pickup.location'].browse(vals.get('location_id', []))
             locations._lock()
+            before = {record.id: record._audit_details() for record in self}
             result = super().write(vals)
             for location in locations:
                 self.env['gt.pickup.slot']._reconcile(location)
-            locations._audit_configuration('closure_changed')
+            for record in self:
+                locations._audit_configuration('closure_changed', before[record.id] + ' -> ' + record._audit_details())
             return result
 
     def unlink(self):
