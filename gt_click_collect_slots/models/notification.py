@@ -171,6 +171,7 @@ class Notification(models.Model):
                 event._update({'state': 'processed', 'failure_reason': False})
                 # Keep durable event metadata; remove native mail and delegated body.
                 event.mail_id.sudo().unlink()
+                event._update({'mail_id': False})
             elif event.mail_id.state == 'cancel':
                 event._update({'state': 'invalidated', 'failure_reason': False})
             elif not event.mail_id and event.state != 'failed':
