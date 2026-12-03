@@ -6,6 +6,8 @@ from .common import PickupFixtures
 
 
 def receive(env, warehouse, product, quantity, lot=None, package=None):
+    domain = [('product_id', '=', product.id), ('location_id', '=', warehouse.lot_stock_id.id)]
+    before = sum(env['stock.quant'].search(domain).mapped('quantity'))
     picking = env['stock.picking'].create({'picking_type_id': warehouse.in_type_id.id,
         'location_id': env.ref('stock.stock_location_suppliers').id, 'location_dest_id': warehouse.lot_stock_id.id})
     move = env['stock.move'].create({'product_id': product.id, 'product_uom_qty': quantity,
@@ -22,6 +24,8 @@ def receive(env, warehouse, product, quantity, lot=None, package=None):
     move.picked = True
     picking.with_context(skip_backorder=True).button_validate()
     assert move.state == 'done'
+    after = sum(env['stock.quant'].search(domain).mapped('quantity'))
+    assert product.uom_id.compare(after - before, quantity) == 0, 'Native receipt quantity must match the fixture exactly'
     return ml
 
 
