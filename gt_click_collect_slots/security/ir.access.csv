@@ -47,8 +47,12 @@ operation_manager,Pickup operational decision,gt.pickup.operation,group_manager,
 operation_company,Pickup decision company,gt.pickup.operation,,crud,"[('booking_id.company_id','in',company_ids)]"
 
 collect_company,Collection wizard company,gt.pickup.collect.wizard,,crud,"[('booking_id.company_id','in',company_ids)]"
+collect_owner,Collection wizard owner,gt.pickup.collect.wizard,,crud,"[('create_uid','=',user.id)]"
+collect_location,Collection wizard location,gt.pickup.collect.wizard,,crud,"['|',('booking_id.location_id.operator_ids','in',[user.id]),('booking_id.location_id.manager_id','=',user.id)]"
 collect_operator,Collection wizard operator,gt.pickup.collect.wizard,group_operator,crud,
 regenerate_company,Replacement wizard company,gt.pickup.regenerate.wizard,,crud,"[('booking_id.company_id','in',company_ids)]"
+regenerate_owner,Replacement wizard owner,gt.pickup.regenerate.wizard,,crud,"[('create_uid','=',user.id)]"
+regenerate_location,Replacement wizard location,gt.pickup.regenerate.wizard,,crud,"['|',('booking_id.location_id.operator_ids','in',[user.id]),('booking_id.location_id.manager_id','=',user.id)]"
 regenerate_manager,Replacement wizard manager,gt.pickup.regenerate.wizard,group_manager,crud,
 notification_company,Notification company boundary,gt.pickup.notification,,crud,"[('company_id','in',company_ids)]"
 notification_operator,Safe notification operator,gt.pickup.notification,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"

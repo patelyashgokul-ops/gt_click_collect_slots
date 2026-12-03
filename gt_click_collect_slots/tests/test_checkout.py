@@ -178,7 +178,7 @@ class TestCheckout(PickupCase):
         booking = self.confirm()
         html = self.env['ir.ui.view']._render_template('gt_click_collect_slots.booking_details', {'order': self.order})
         self.assertIn(booking.name, html)
-        self.assertIn('Your pickup has been scheduled', html)
+        self.assertIn('Pickup Scheduled', html)
 
     def test_t78_exception_details(self):
         self.reserve()

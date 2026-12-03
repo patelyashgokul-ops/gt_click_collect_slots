@@ -357,6 +357,8 @@ class TestCollection(PickupCase):
         with at_time(c.issued_at+timedelta(seconds=61)):
             self.assertFalse(self.b.with_user(self.manager)._regenerate('Customer did not receive email'))
             replacement = self.events('replacement')
+            self.assertTrue(replacement._eligible())
+            self.assertTrue(list(replacement.mail_id._split_by_mail_configuration()))
             with patch.object(type(self.env['ir.mail_server']), '_connect__', return_value=MagicMock()), \
                     patch.object(type(self.env['ir.mail_server']), 'send_email', return_value='<isolated-test@example.invalid>'):
                 replacement.mail_id.sudo().send()

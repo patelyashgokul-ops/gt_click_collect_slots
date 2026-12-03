@@ -29,6 +29,16 @@ def verification_key():
     return value.encode()
 
 
+def authorize_wizard_values(env, values, manager=False):
+    if {'create_uid', 'create_date', 'write_uid', 'write_date'}.intersection(values):
+        raise AccessError('Wizard ownership cannot be supplied or changed.')
+    booking_id = values.get('booking_id') or env.context.get('default_booking_id')
+    booking = env['gt.pickup.booking'].browse(booking_id).exists()
+    if not booking:
+        raise ValidationError('Choose an authorized pickup booking.')
+    booking._op_authorize(manager=manager)
+
+
 class Location(models.Model):
     _inherit = 'gt.pickup.location'
 
@@ -325,6 +335,18 @@ class CollectWizard(models.TransientModel):
     code = fields.Char(compute='_compute_code', inverse='_inverse_code', store=False)
     result_message = fields.Char(readonly=True)
 
+    @api.model_create_multi
+    def create(self, values_list):
+        for values in values_list:
+            authorize_wizard_values(self.env, values)
+        return super().create(values_list)
+
+    def write(self, values):
+        self.check_access('write')
+        if 'booking_id' in values or {'create_uid', 'create_date', 'write_uid', 'write_date'}.intersection(values):
+            authorize_wizard_values(self.env, values)
+        return super().write(values)
+
     def _compute_code(self):
         for wizard in self:
             wizard.code = False
@@ -348,13 +370,29 @@ class RegenerateWizard(models.TransientModel):
     _description = 'Authorized collection code replacement'
 
     booking_id = fields.Many2one('gt.pickup.booking', required=True)
-    reason = fields.Char(required=True)
+    reason = fields.Selection([('not_received', 'Customer did not receive email'),
+        ('expired', 'Collection code expired'), ('locked', 'Code locked after failed attempts'),
+        ('compromised', 'Customer reports compromised code'),
+        ('configuration', 'Notification configuration corrected')], required=True)
     result_message = fields.Char(readonly=True)
+
+    @api.model_create_multi
+    def create(self, values_list):
+        for values in values_list:
+            authorize_wizard_values(self.env, values, manager=True)
+        return super().create(values_list)
+
+    def write(self, values):
+        self.check_access('write')
+        if 'booking_id' in values or {'create_uid', 'create_date', 'write_uid', 'write_date'}.intersection(values):
+            authorize_wizard_values(self.env, values, manager=True)
+        return super().write(values)
 
     def action_apply(self):
         self.ensure_one()
         self.check_access('write')
-        error = self.booking_id._regenerate(self.reason)
+        reason = dict(self._fields['reason'].selection).get(self.reason)
+        error = self.booking_id._regenerate(reason)
         self.result_message = error or 'Replacement notification queued. The previous code is invalid.'
         return {'type': 'ir.actions.act_window', 'res_model': self._name, 'res_id': self.id,
                 'view_mode': 'form', 'target': 'new'}
