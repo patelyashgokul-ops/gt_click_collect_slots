@@ -374,6 +374,8 @@ class Booking(models.Model):
     def action_recheck_stock(self):
         self._op_authorize()
         self._op_lock()
+        if self.state not in ('booked', 'preparing', 'ready'):
+            raise ValidationError('Only active confirmed bookings can be reassessed.')
         return self._recheck()
 
     def action_reserve_stock(self):
@@ -461,6 +463,8 @@ class Booking(models.Model):
         self._op_lock()
         if not safe_reason(reason):
             raise ValidationError('A no-show decision requires a reason.')
+        if self.state != 'ready':
+            raise ValidationError('Only a ready order can enter customer no-show review.')
         if not self._recheck() or not self._checks_valid():
             return False
         self._compute_timing()
@@ -710,8 +714,8 @@ class Operation(models.TransientModel):
                 raise ValidationError('Choose a new pickup slot.')
             b._recover_no_show(self.destination_id, self.reason)
         elif self.operation == 'review':
-            if not b._recheck():
-                return {'type': 'ir.actions.act_window_close'}
             b._op_write({'priority': self.priority, 'operational_notes': safe_reason(self.reason)})
             b._event('operational_review', b.state, b.state, reason=self.reason)
+            if b.state in ('booked', 'preparing', 'ready'):
+                b._recheck()
         return {'type': 'ir.actions.act_window_close'}

@@ -204,3 +204,16 @@ class Quant(models.Model):
             ('move_id.sale_line_id.order_id.gt_pickup_managed', '=', True)])
         reservations.move_id.sale_line_id.order_id._gt_before_stock_change('Native inventory count changed; recheck preparation.')
         return super()._apply_inventory(date=date)
+
+
+class ProductTemplate(models.Model):
+    _inherit = 'product.template'
+
+    def write(self, vals):
+        if {'tracking', 'store_by', 'is_storable', 'type', 'uom_id'}.intersection(vals):
+            lines = self.env['sale.order.line'].sudo().search([
+                ('product_id.product_tmpl_id', 'in', self.ids),
+                ('order_id.gt_pickup_managed', '=', True),
+                ('order_id.gt_pickup_booking_ids.state', 'in', ['preparing', 'ready'])])
+            lines.order_id._gt_before_stock_change('Product tracking or unit configuration changed; recheck preparation.')
+        return super().write(vals)

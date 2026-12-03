@@ -343,7 +343,7 @@ class TestPreparation(PickupCase):
             b.invalidate_recordset()
             self.assertTrue(b.preparation_overdue)
             self.assertFalse(b.no_show_review)
-            self.assertFalse(b.with_user(self.manager)._mark_no_show('Review delayed preparation'))
+            with self.assertRaises(ValidationError): b.with_user(self.manager)._mark_no_show('Review delayed preparation')
             self.assertEqual(b.state, 'preparing')
 
     def make_no_show(self):
