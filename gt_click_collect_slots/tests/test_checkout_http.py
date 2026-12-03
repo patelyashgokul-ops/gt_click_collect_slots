@@ -19,6 +19,9 @@ class TestCheckoutHttp(HttpCase):
         cls.location = cls.factory.location(cls.factory.warehouse(code='HTTP'), website_ids=[(6, 0, cls.website.ids)])
         cls.factory.schedule(cls.location)
         cls.order = cls.factory.order(cls.location, cls.website)
+        cls.order.carrier_id.write({'is_published': True, 'website_id': cls.website.id})
+        cls.order.partner_id.write({'street': '10 Test Street', 'city': 'Test City', 'zip': '94103',
+            'country_id': cls.env.ref('base.us').id, 'email': 'http-test@example.invalid', 'phone': '+15555550100'})
         product = cls.env['product.product'].create({'name': 'HTTP pickup item', 'type': 'consu', 'list_price': 10})
         cls.env['sale.order.line'].create({'order_id': cls.order.id, 'product_id': product.id, 'product_uom_qty': 1})
         cls.slot = cls.env['gt.pickup.slot']._generate(cls.location)[3]
@@ -63,6 +66,7 @@ class TestCheckoutHttp(HttpCase):
         })
         data = response.json()
         self.assertTrue(data.get('error') or data.get('result', {}).get('state') == 'error')
+        self.assertIn('pickup time', str(data))
         self.assertFalse(self.order.transaction_ids)
 
     def test_t82_unauthorized_reschedule(self):

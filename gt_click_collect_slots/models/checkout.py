@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import pytz
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, MissingError, ValidationError
 from .utils import safe_reason
 
 # An RPC context cannot manufacture this object. Only the private native payment
@@ -244,7 +244,7 @@ class Order(models.Model):
                 else:
                     reacquired = self.env['gt.pickup.booking'].sudo().with_company(self.company_id)._hold(self.sudo(), original.slot_id)
                     reacquired._confirm()
-        except ValidationError:
+        except (ValidationError, AccessError, MissingError):
             self._gt_exception('Native order committed without an eligible pickup time. Manager review required.')
 
     def action_confirm(self):
