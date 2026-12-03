@@ -584,7 +584,9 @@ class Booking(models.Model):
         return replacement
 
     def _cancel(self, reason):
-        if self.state in ('preparing', 'ready', 'no_show'):
+        if self.state == 'no_show':
+            raise ValidationError('No-show capacity is historical. Use native sale cancellation or the no-show recovery workflow.')
+        if self.state in ('preparing', 'ready'):
             self._locked()
             if not safe_reason(reason):
                 raise ValidationError('Cancellation requires a reason.')
