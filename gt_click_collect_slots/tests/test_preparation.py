@@ -118,7 +118,7 @@ class TestPreparation(PickupCase):
             self.assertTrue(all(p.state != 'done' for p in final))
             self.assertEqual(b._stock_evidence()[0][0]['ready'], 5)
 
-    def test_t111_t112_shortage(self):
+    def test_t111_t112_t127_shortage(self):
         b, line, _slots = preparation_fixture(self.env, stock=1, quantity=3)
         b = self.start(b)
         row = b._stock_evidence()[0][0]
