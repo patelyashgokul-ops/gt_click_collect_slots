@@ -314,3 +314,18 @@ class TestExtendedFoundation(PickupCase):
         order.action_confirm()
         self.assertEqual(order.state, 'sale')
         self.assertFalse(self.env['gt.pickup.booking'].search([('sale_order_id', '=', order.id)]))
+
+    def test_generation_bounded_and_grouped_counts(self):
+        self.location.write({'slot_minutes': 5, 'horizon_days': 90})
+        model = self.env['gt.pickup.slot']
+        first = model._generate(self.location)
+        self.assertEqual(len(first), 1000)
+        second = model._generate(self.location)
+        self.assertEqual(len(second), 2000)
+        second.flush_recordset()
+        self.env['gt.pickup.booking'].flush_model()
+        second.invalidate_recordset()
+        before = self.cr.sql_log_count
+        second._counts()
+        self.assertLessEqual(self.cr.sql_log_count-before, 4, 'Capacity display must not query separately for every slot.')
+        self.assertEqual(sum(second.mapped('available_capacity')), 2000*self.location.capacity)
