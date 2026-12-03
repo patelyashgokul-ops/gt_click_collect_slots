@@ -16,7 +16,12 @@ class PickupCheckout(CustomerPortal):
         return order.with_company(order.company_id)
 
     def _portal_order(self, order_id, access_token):
-        order = self._document_check_access('sale.order', order_id, access_token)
+        if order_id == request.session.get('sale_last_order_id'):
+            order = request.env['sale.order'].sudo().browse(order_id).exists()
+            if not order:
+                raise MissingError(request.env._('Order unavailable.'))
+        else:
+            order = self._document_check_access('sale.order', order_id, access_token)
         if order.website_id != request.website or order.company_id != request.website.company_id:
             raise AccessError(request.env._('This order is unavailable on this website.'))
         return order.with_company(order.company_id)
