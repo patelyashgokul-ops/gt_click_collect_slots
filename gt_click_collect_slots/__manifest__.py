@@ -1,0 +1,15 @@
+{
+    'name': 'Click & Collect Slots',
+    'author': 'Golok Technology',
+    'version': '20.0.1.0.0',
+    'license': 'OPL-1',
+    'price': 129.0,
+    'currency': 'USD',
+    'category': 'Website/eCommerce',
+    'depends': ['website_sale_collect', 'website_sale_stock', 'website_sale',
+                'sale_stock', 'stock', 'delivery', 'payment', 'mail', 'portal', 'web'],
+    'data': ['security/security.xml', 'security/ir.model.access.csv'],
+    'installable': True,
+    'application': True,
+    'auto_install': False,
+}
