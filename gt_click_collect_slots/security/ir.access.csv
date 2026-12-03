@@ -22,21 +22,26 @@ slot_company,slot company boundary,gt.pickup.slot,,crud,"[('company_id', 'in', c
 
 slot_operator,slot operator,gt.pickup.slot,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
-slot_manager,slot manager,gt.pickup.slot,group_manager,r,
+slot_manager,slot manager,gt.pickup.slot,group_manager,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
 booking_company,booking company boundary,gt.pickup.booking,,crud,"[('company_id', 'in', company_ids)]"
 
 booking_operator,booking operator,gt.pickup.booking,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
-booking_manager,booking manager,gt.pickup.booking,group_manager,r,
+booking_manager,booking manager,gt.pickup.booking,group_manager,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
 event_company,event company boundary,gt.pickup.event,,crud,"[('company_id', 'in', company_ids)]"
 
 event_operator,event operator,gt.pickup.event,group_operator,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
-event_manager,event manager,gt.pickup.event,group_manager,r,
+event_manager,event manager,gt.pickup.event,group_manager,r,"['|', ('location_id.operator_ids', 'in', [user.id]), ('location_id.manager_id', '=', user.id)]"
 
 manage_manager,Manage pickup reservation,gt.pickup.manage,group_manager,crud,
 manage_company,Manage pickup company boundary,gt.pickup.manage,,crud,"[('booking_id.company_id', 'in', company_ids)]"
 order_assign_manager,Resolve pickup order,gt.pickup.order.assign,group_manager,crud,
 order_assign_company,Resolve pickup order company boundary,gt.pickup.order.assign,,crud,"[('sale_order_id.company_id', 'in', company_ids)]"
+
+check_company,Preparation check company,gt.pickup.check,,crud,"[('company_id','in',company_ids)]"
+check_operator,Preparation check operator,gt.pickup.check,group_operator,r,"['|',('location_id.operator_ids','in',[user.id]),('location_id.manager_id','=',user.id)]"
+operation_manager,Pickup operational decision,gt.pickup.operation,group_manager,crud,
+operation_company,Pickup decision company,gt.pickup.operation,,crud,"[('booking_id.company_id','in',company_ids)]"

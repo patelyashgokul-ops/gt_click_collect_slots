@@ -1,0 +1,61 @@
+<odoo>
+  <record id="preparation_form" model="ir.ui.view">
+    <field name="name">Pickup preparation desk</field><field name="model">gt.pickup.booking</field><field name="inherit_id" ref="view_booking_form"/>
+    <field name="arch" type="xml">
+      <header position="inside">
+        <button name="action_claim" type="object" string="Claim" invisible="assigned_user_id or state != 'booked'"/>
+        <button name="action_assign_employee" type="object" string="Assign employee" groups="gt_click_collect_slots.group_manager" invisible="state not in ('booked','preparing','ready')"/>
+        <button name="action_start_preparation" type="object" string="Start Preparation" class="btn-primary" invisible="state != 'booked'"/>
+        <button name="action_recheck_stock" type="object" string="Recheck Stock" invisible="state not in ('booked','preparing','ready')"/>
+        <button name="action_reserve_stock" type="object" string="Check Availability" invisible="state not in ('booked','preparing')" groups="stock.group_stock_user"/>
+        <button name="action_complete_checks" type="object" string="Confirm Physical Checks" invisible="state != 'preparing'"/>
+        <button name="action_mark_ready" type="object" string="Mark Ready" class="btn-primary" invisible="state != 'preparing'"/>
+        <button name="action_mark_no_show" type="object" string="Review No-show" groups="gt_click_collect_slots.group_manager" invisible="state != 'ready'"/>
+        <button name="action_operational_review" type="object" string="Manager Review" groups="gt_click_collect_slots.group_manager"/>
+      </header>
+      <field name="state" position="attributes"><attribute name="statusbar_visible">booked,preparing,ready,collected</attribute></field>
+      <sheet position="inside">
+        <div class="alert alert-warning" invisible="not preparation_issue"><strong>Preparation exception</strong><field name="preparation_issue"/></div>
+        <group string="Store preparation"><group><field name="assigned_user_id"/><field name="assigned_at"/><field name="assigned_by_id"/><field name="priority"/><field name="preparation_deadline"/><field name="time_remaining"/></group>
+          <group><field name="stock_readiness"/><field name="preparation_progress" widget="progressbar"/><field name="shortage_line_count"/><field name="preparation_overdue"/><field name="pickup_overdue"/><field name="no_show_review"/></group></group>
+        <notebook>
+          <page string="Preparation"><p>Check and pack every required product after native reservations and internal transfers are complete. Confirm Physical Checks records the employee's physical inspection of the current stock evidence.</p>
+            <field name="checklist_ids"><list create="false" edit="false" delete="false" decoration-danger="missing_qty &gt; 0"><field name="product_id"/><field name="sku" optional="hide"/><field name="ordered_qty"/><field name="ordered_uom_id"/><field name="required_qty"/><field name="ready_qty"/><field name="missing_qty"/><field name="uom_id"/><field name="tracking"/><field name="status"/><field name="operation_ids" widget="many2many_tags"/><field name="checked_by_id"/><field name="checked_at"/></list></field>
+            <group><field name="preparation_datetime"/><field name="preparation_completed_at"/><field name="prepared_by_id"/><field name="ready_datetime"/><field name="ready_by_id"/></group>
+          </page>
+          <page string="Inventory" groups="stock.group_stock_user"><button name="action_open_inventory" type="object" string="Open Native Transfers" class="btn-secondary"/><group><field name="preparation_picking_ids" widget="many2many_tags"/><field name="handover_picking_ids" widget="many2many_tags"/><field name="last_stock_check"/><field name="required_line_count"/><field name="stock_ready_line_count"/></group><p>Complete upstream warehouse transfers through native Inventory. Final customer handover remains protected pending secure collection in Phase 4.</p></page>
+          <page string="Exceptions"><group><field name="preparation_issue"/><field name="issue_since"/><field name="exception"/><field name="exception_reason"/><field name="operational_notes"/><field name="no_show_at"/><field name="no_show_by_id"/><field name="no_show_reason"/></group></page>
+          <page string="Preparation Audit"><field name="event_ids"><list create="false" edit="false" delete="false"><field name="timestamp"/><field name="actor_id"/><field name="event_type"/><field name="previous_state"/><field name="new_state"/><field name="details"/></list></field></page>
+        </notebook>
+      </sheet>
+    </field>
+  </record>
+  <record id="preparation_list" model="ir.ui.view"><field name="name">Pickup preparation queue</field><field name="model">gt.pickup.booking</field><field name="arch" type="xml">
+    <list create="false" edit="false" delete="false" default_order="preparation_deadline asc,queue_time asc,priority desc,name asc" decoration-danger="preparation_overdue or preparation_issue" decoration-success="state == 'ready'">
+      <field name="name"/><field name="sale_order_id"/><field name="partner_id"/><field name="location_id"/><field name="pickup_date"/><field name="local_pickup_time"/><field name="assigned_user_id"/><field name="priority" widget="badge"/><field name="state" widget="badge"/><field name="stock_readiness"/><field name="preparation_progress" widget="progressbar"/><field name="shortage_line_count"/><field name="preparation_issue" optional="hide"/><field name="time_remaining"/><field name="preparation_overdue"/><field name="company_id" groups="base.group_multi_company"/>
+    </list></field></record>
+  <record id="preparation_search" model="ir.ui.view"><field name="name">Pickup preparation search</field><field name="model">gt.pickup.booking</field><field name="arch" type="xml"><search>
+    <field name="name"/><field name="sale_order_id"/><field name="partner_id"/><field name="location_id"/><field name="warehouse_id"/><field name="company_id" groups="base.group_multi_company"/>
+    <filter name="today" string="Today" domain="[('pickup_date','=',context_today().strftime('%Y-%m-%d'))]"/>
+    <filter name="tomorrow" string="Tomorrow" domain="[('pickup_date','=',(context_today()+datetime.timedelta(days=1)).strftime('%Y-%m-%d'))]"/>
+    <filter name="upcoming" string="Upcoming" domain="[('queue_time','&gt;=', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))]"/>
+    <separator/><filter name="unassigned" string="Unassigned" domain="[('assigned_user_id','=',False)]"/><filter name="mine" string="Assigned to me" domain="[('assigned_user_id','=',uid)]"/>
+    <filter name="preparing" string="Preparing" domain="[('state','=','preparing')]"/><filter name="shortage" string="Stock shortage" domain="[('shortage_line_count','&gt;',0)]"/><filter name="ready" string="Ready" domain="[('state','=','ready')]"/>
+    <separator/><filter name="overdue" string="Preparation overdue" domain="[('preparation_overdue','=',True)]"/><filter name="pickup_overdue" string="Pickup overdue" domain="[('pickup_overdue','=',True)]"/><filter name="no_show_review" string="No-show review" domain="[('no_show_review','=',True)]"/><filter name="no_show" string="No-show" domain="[('state','=','no_show')]"/>
+    <separator/><filter name="by_location" string="Pickup location" context="{'group_by':'location_id'}"/><filter name="by_date" string="Pickup date" context="{'group_by':'pickup_date'}"/><filter name="by_employee" string="Assigned employee" context="{'group_by':'assigned_user_id'}"/><filter name="by_state" string="Booking state" context="{'group_by':'state'}"/><filter name="by_priority" string="Priority" context="{'group_by':'priority'}"/>
+  </search></field></record>
+  <record id="operation_form" model="ir.ui.view"><field name="name">Pickup operational decision</field><field name="model">gt.pickup.operation</field><field name="arch" type="xml"><form><group><field name="booking_id" readonly="1"/><field name="location_id" invisible="1"/><field name="operation"/><field name="expected_user_id" invisible="1"/><field name="user_id" invisible="operation != 'assign'" domain="[('active','=',True),('share','=',False)]" options="{'no_create': True}"/><field name="destination_id" invisible="operation != 'recover'" domain="[('location_id','=',location_id),('active','=',True)]" options="{'no_create': True}"/><field name="priority" invisible="operation != 'review'"/><field name="reason"/></group><footer><button name="action_apply" type="object" string="Apply" class="btn-primary"/><button string="Close" special="cancel"/></footer></form></field></record>
+  <record id="location_preparation" model="ir.ui.view"><field name="name">Pickup claim policy</field><field name="model">gt.pickup.location</field><field name="inherit_id" ref="view_location_form"/><field name="arch" type="xml"><field name="manager_id" position="after"><field name="allow_operator_claim"/></field></field></record>
+  <record id="action_preparation" model="ir.actions.act_window"><field name="name">Preparation Queue</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field><field name="view_id" ref="preparation_list"/><field name="search_view_id" ref="preparation_search"/><field name="domain">[('state','in',['booked','preparing'])]</field></record>
+  <record id="action_my_pickups" model="ir.actions.act_window"><field name="name">My Pickup Orders</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field><field name="view_id" ref="preparation_list"/><field name="search_view_id" ref="preparation_search"/><field name="domain">[('assigned_user_id','=',uid),('state','in',['booked','preparing','ready'])]</field></record>
+  <record id="action_ready" model="ir.actions.act_window"><field name="name">Ready for Collection</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field><field name="view_id" ref="preparation_list"/><field name="search_view_id" ref="preparation_search"/><field name="domain">[('state','=','ready')]</field></record>
+  <record id="action_preparation_exceptions" model="ir.actions.act_window"><field name="name">Operational Exceptions</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field><field name="view_id" ref="preparation_list"/><field name="search_view_id" ref="preparation_search"/><field name="domain">['|',('preparation_issue','!=',False),('exception','=',True)]</field></record>
+  <record id="action_overdue_pickups" model="ir.actions.act_window"><field name="name">Overdue Pickups</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field><field name="view_id" ref="preparation_list"/><field name="search_view_id" ref="preparation_search"/><field name="domain">['|',('preparation_overdue','=',True),('pickup_overdue','=',True)]</field></record>
+  <record id="action_no_show" model="ir.actions.act_window"><field name="name">No-show Bookings</field><field name="res_model">gt.pickup.booking</field><field name="view_mode">list,form</field><field name="view_id" ref="preparation_list"/><field name="search_view_id" ref="preparation_search"/><field name="domain">[('state','=','no_show')]</field></record>
+  <menuitem id="menu_preparation" name="Preparation Queue" parent="menu_operations" action="action_preparation" sequence="1"/>
+  <menuitem id="menu_my_pickups" name="My Pickup Orders" parent="menu_operations" action="action_my_pickups" sequence="2"/>
+  <menuitem id="menu_ready" name="Ready for Collection" parent="menu_operations" action="action_ready" sequence="3"/>
+  <menuitem id="menu_preparation_exceptions" name="Operational Exceptions" parent="menu_operations" action="action_preparation_exceptions" sequence="4"/>
+  <menuitem id="menu_overdue_pickups" name="Overdue Pickups" parent="menu_operations" action="action_overdue_pickups" sequence="5"/>
+  <menuitem id="menu_no_show" name="No-show Bookings" parent="menu_operations" action="action_no_show" sequence="6"/>
+</odoo>

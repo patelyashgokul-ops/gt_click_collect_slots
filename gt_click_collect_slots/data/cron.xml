@@ -6,5 +6,6 @@
   <data noupdate="1">
     <record id="cron_generate" model="ir.cron"><field name="name">Pickup: generate</field><field name="model_id" ref="model_gt_pickup_slot"/><field name="user_id" ref="base.user_root"/><field name="state">code</field><field name="code">model._cron_generate()</field><field name="interval_number">15</field><field name="interval_type">minutes</field></record>
     <record id="cron_expire" model="ir.cron"><field name="name">Pickup: expire</field><field name="model_id" ref="model_gt_pickup_booking"/><field name="user_id" ref="base.user_root"/><field name="state">code</field><field name="code">model._cron_expire()</field><field name="interval_number">5</field><field name="interval_type">minutes</field></record>
+    <record id="cron_operations" model="ir.cron"><field name="name">Pickup: preparation review</field><field name="model_id" ref="model_gt_pickup_booking"/><field name="user_id" ref="base.user_root"/><field name="state">code</field><field name="code">model._cron_operations()</field><field name="interval_number">5</field><field name="interval_type">minutes</field></record>
   </data>
 </odoo>
