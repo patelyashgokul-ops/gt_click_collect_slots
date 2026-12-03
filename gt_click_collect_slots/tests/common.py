@@ -11,11 +11,20 @@ def at_time(value):
     return patch('odoo.fields.Datetime.now', return_value=value)
 
 
-def isolated_payment_provider(env):
+def isolated_payment_provider(env, partner=None):
     """Dummy provider with a real native bank journal, never a remote gateway."""
     provider = env['payment.provider'].create({'name': 'Isolated pickup provider', 'code': 'none', 'is_live': False})
     journal = env['account.journal'].create({'name': 'Isolated pickup bank', 'code': f'G{provider.id:04X}', 'type': 'bank', 'company_id': env.company.id})
-    journal.inbound_payment_method_line_ids[:1].payment_provider_id = provider
+    def account(suffix, name, account_type):
+        return env['account.account'].create({'name': name, 'code': f'GT{provider.id}{suffix}',
+            'account_type': account_type, 'reconcile': account_type != 'asset_cash',
+            'company_ids': [(6, 0, env.company.ids)]})
+    outstanding = account('O', 'Isolated outstanding receipts', 'asset_current')
+    receivable = account('R', 'Isolated receivable', 'asset_receivable')
+    journal.default_account_id = account('B', 'Isolated bank', 'asset_cash')
+    journal.inbound_payment_method_line_ids[:1].write({'payment_provider_id': provider.id, 'payment_account_id': outstanding.id})
+    if partner:
+        partner.property_account_receivable_id = receivable
     provider.invalidate_recordset(['journal_id'])
     method = env['payment.method'].create({'name': 'Isolated pickup method', 'code': 'gt_test', 'provider_id': provider.id, 'active': True})
     return provider, method

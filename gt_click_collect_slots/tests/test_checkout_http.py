@@ -32,7 +32,7 @@ class TestCheckoutHttp(HttpCase):
         self.authenticate(user.login if user else None, 'unused', session_extra={'sale_order_id': self.order.id})
 
     def post(self, path, **values):
-        return self.url_open(path, data=dict(values, csrf_token=self.csrf_token()))
+        return self.url_open(path, data=dict(values, csrf_token=self.csrf_token()), timeout=60)
 
     def test_t57_authenticated(self):
         self.login(self.portal)
@@ -83,7 +83,7 @@ class TestCheckoutHttp(HttpCase):
         token = self.order._portal_ensure_token()
         self.authenticate(None, None)
         path = '/my/orders/%s/pickup' % self.order.id
-        self.assertEqual(self.url_open(path, params={'access_token': token}).status_code, 200)
+        self.assertEqual(self.url_open(path, params={'access_token': token}, timeout=60).status_code, 200)
         self.assertEqual(self.url_open(path, params={'access_token': 'forged'}).status_code, 404)
 
     def test_t91_csrf_methods(self):

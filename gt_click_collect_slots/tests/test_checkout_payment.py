@@ -22,7 +22,7 @@ class TestCheckoutPayment(PickupCase):
         self.slots = self.env['gt.pickup.slot']._generate(self.location)
         self.slot = self.slots[4]
         self.booking = self.order._gt_select(self.slot.id)
-        self.provider, self.method = isolated_payment_provider(self.env)
+        self.provider, self.method = isolated_payment_provider(self.env, self.order.partner_id)
 
     def transaction(self, **values):
         return self.env['payment.transaction'].create(dict({
@@ -125,6 +125,7 @@ class TestCheckoutPayment(PickupCase):
 
     def test_authorized_native_amount_requirement(self):
         PaymentCommon._patch_provider_feature_support(self, support_manual_capture='partial')
+        self.order.prepayment_percent = 1.0
         tx = self.transaction(amount=1)
         tx.with_context(payment_safe_write=True)._set_authorized()
         tx._post_process_with_lock()
