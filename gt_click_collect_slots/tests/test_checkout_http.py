@@ -96,6 +96,7 @@ class TestCheckoutHttp(HttpCase):
     def test_valid_native_transaction_initiation(self):
         self.login()
         self.assertEqual(self.post('/shop/pickup/reserve', slot=self.slot.id).status_code, 200)
+        self.assertEqual(self.url_open('/shop/payment', timeout=60).status_code, 200)
         provider = self.env.ref('website_sale_collect.payment_provider_on_site')
         method = provider._get_pm_from_code('pay_on_site')
         response = self.url_open('/shop/payment/transaction/%s' % self.order.id, json={
@@ -106,13 +107,19 @@ class TestCheckoutHttp(HttpCase):
         }, timeout=60)
         data = response.json()
         self.assertFalse(data.get('error'), str(data.get('error', {}).get('message')))
-        self.assertNotEqual(data.get('result', {}).get('state'), 'error')
+        self.assertNotEqual(data.get('result', {}).get('state'), 'error', data.get('result', {}).get('state_message'))
         self.env.invalidate_all()
         self.assertEqual(len(self.order.transaction_ids), 1)
         self.assertEqual(self.order._gt_bookings().state, 'held')
 
     def test_t75_native_zero_checkout_route(self):
+        self.order.order_line.product_id.list_price = 0
+        self.order.carrier_id.product_id.list_price = 0
+        self.order.carrier_id.fixed_price = 0
         self.order.order_line.price_unit = 0
+        self.order._set_delivery_method(self.order.carrier_id)
+        self.order._update_cart_taxes_and_prices()
+        self.assertEqual(self.order.amount_total, 0)
         self.order._gt_select(self.slot.id)
         self.authenticate(None, None, session_extra={'sale_order_id': self.order.id, 'sale_last_order_id': self.order.id})
         response = self.url_open('/shop/payment/validate', timeout=60)
