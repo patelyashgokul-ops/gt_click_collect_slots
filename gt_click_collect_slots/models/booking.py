@@ -451,7 +451,15 @@ class Booking(models.Model):
         if self.state in ('held', 'booked'):
             self._revalidate()
         elif self.sale_order_id.state != 'cancel':
-            raise ValidationError('Reschedule an eligible reservation or use standard order cancellation before resolving this exception.')
+            replacement = self.sudo().search([
+                ('sale_order_id', '=', self.sale_order_id.id), ('id', '!=', self.id),
+                ('location_id', '=', self.location_id.id), ('state', '=', 'booked'),
+                ('exception', '=', False),
+            ], limit=1)
+            if not replacement:
+                raise ValidationError('Confirm a replacement reservation at this pickup location or use standard order cancellation before resolving this exception.')
+            replacement.with_env(self.env)._revalidate()
+            reason = safe_reason(f'Replacement {replacement.name}: {reason}')
         super(Booking, self.sudo()).write({'exception': False, 'exception_reason': False})
         self._event('exception_resolved', self.state, self.state, reason=reason)
 

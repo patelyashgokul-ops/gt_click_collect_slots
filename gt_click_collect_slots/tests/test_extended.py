@@ -246,6 +246,23 @@ class TestExtendedFoundation(PickupCase):
         self.assertTrue({'policy_created','schedule_created','schedule_changed','closure_created','closure_changed','configuration_changed'} <= set(events.mapped('event_type')))
         self.assertTrue(all(e.company_id == self.location.company_id and e.actor_id == self.env.user for e in events))
 
+    def test_expired_exception_resolved_by_confirmed_replacement(self):
+        order, slots = self._order_and_slots()
+        old = self.env['gt.pickup.booking']._hold(order, slots[0])
+        with at_time(old.hold_expiry+timedelta(seconds=1)):
+            self.env['gt.pickup.booking']._cron_expire()
+            old._flag_exception('Checkout completed after the original hold expired')
+            with self.assertRaises(ValidationError):
+                old._resolve_exception('Not yet rebooked')
+            new = self.env['gt.pickup.booking']._hold(order, slots[1])
+            order.action_confirm()
+            new._confirm()
+            old._resolve_exception('Manager confirmed a replacement pickup')
+            self.assertFalse(old.exception)
+            self.assertEqual(old.state, 'expired')
+            self.assertEqual(new.state, 'booked')
+            self.assertIn(new.name, old.event_ids[0].details)
+
     def test_cron_rotation_no_starvation(self):
         other = self.factory.location(self.factory.warehouse(code='ROT'))
         self.factory.schedule(other)
