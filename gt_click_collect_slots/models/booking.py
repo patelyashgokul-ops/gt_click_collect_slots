@@ -25,12 +25,14 @@ class Slot(models.Model):
     available_capacity = fields.Integer(compute='_compute_counts')
     utilization = fields.Float(compute='_compute_counts')
     revision = fields.Integer(readonly=True)
+    booking_ids = fields.One2many('gt.pickup.booking', 'slot_id')
     _identity = models.Constraint('UNIQUE(location_id, start_datetime, end_datetime)', 'Duplicate slot.')
 
     def _counts(self):
         self.invalidate_recordset(['held_count', 'committed_count', 'available_capacity', 'utilization'])
         self.mapped('available_capacity')
 
+    @api.depends('booking_ids.state', 'booking_ids.hold_expiry', 'capacity')
     def _compute_counts(self):
         now = fields.Datetime.now()
         for r in self:
