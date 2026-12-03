@@ -50,6 +50,7 @@ export class PickupDashboard extends Component {
     timestamp(value) { return formatDateTime(deserializeDateTime(value)); }
     entries(value) { return Object.entries(value || {}); }
     status(value) { return this.labels[value] || value; }
+    percent(value) { return value === null || value === undefined ? _t("N/A") : `${this.number(value, 1)}%`; }
     async change(event) {
         const key = event.target.name;
         this.state.filters[key] = key.endsWith("_id") ? Number(event.target.value) || false : event.target.value;

@@ -10,14 +10,15 @@ from odoo.exceptions import AccessError, ValidationError
 class Booking(models.Model):
     _inherit = 'gt.pickup.booking'
 
-    report_cycle_start = fields.Datetime(readonly=True, copy=False)
-    report_ready_at = fields.Datetime(readonly=True, copy=False)
-    report_deadline = fields.Datetime(readonly=True, copy=False)
-    report_preparer_id = fields.Many2one('res.users', readonly=True, copy=False)
-    preparation_minutes_valid = fields.Float(compute='_compute_report_metrics', store=True, aggregator='sum')
-    preparation_sample = fields.Integer(compute='_compute_report_metrics', store=True)
-    preparation_on_time = fields.Integer(compute='_compute_report_metrics', store=True)
-    preparation_eligible = fields.Integer(compute='_compute_report_metrics', store=True)
+    report_cycle_start = fields.Datetime(string='Latest preparation cycle start', readonly=True, copy=False)
+    report_ready_at = fields.Datetime(string='Latest valid ready time', readonly=True, copy=False)
+    report_deadline = fields.Datetime(string='Completion deadline snapshot', readonly=True, copy=False)
+    report_preparer_id = fields.Many2one('res.users', string='Actual preparation employee', readonly=True, copy=False)
+    preparation_minutes_valid = fields.Float(string='Valid preparation minutes', compute='_compute_report_metrics', store=True, aggregator='sum',
+        help='Additive minutes. Divide total minutes by total valid preparation samples for an average; missing cycles have no sample.')
+    preparation_sample = fields.Integer(string='Valid preparation samples', compute='_compute_report_metrics', store=True)
+    preparation_on_time = fields.Integer(string='On-time completed preparations', compute='_compute_report_metrics', store=True)
+    preparation_eligible = fields.Integer(string='Eligible deadline samples', compute='_compute_report_metrics', store=True)
     ready_before_pickup = fields.Integer(compute='_compute_report_metrics', store=True)
     collected_count = fields.Integer(compute='_compute_report_metrics', store=True)
     cancelled_count = fields.Integer(compute='_compute_report_metrics', store=True)
