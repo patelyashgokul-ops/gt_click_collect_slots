@@ -65,6 +65,12 @@ class Location(models.Model):
         self.check_access('read')
         return {'type': 'ir.actions.act_window', 'name': 'Pickup reservations', 'res_model': 'gt.pickup.booking', 'view_mode': 'list,form', 'domain': [('location_id', 'in', self.ids)]}
 
+    def action_generate_slots(self):
+        self.ensure_one()
+        self.check_access('write')
+        self.env['gt.pickup.slot']._generate(self)
+        return self.action_slots()
+
     def _audit_configuration(self, kind, details=None):
         for r in self:
             self.env['gt.pickup.event']._append({'company_id': r.company_id.id, 'location_id': r.id, 'event_type': kind, 'details': details})

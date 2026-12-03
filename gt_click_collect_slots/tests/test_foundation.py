@@ -181,6 +181,7 @@ class TestFoundation(PickupCase):
         slots = self.env['gt.pickup.slot']._generate(self.location)
         self.assertEqual(slots[0].start_datetime, datetime(2030, 1, 7, 8, 30))
         self.assertEqual(slots[0].end_datetime, datetime(2030, 1, 7, 9, 0))
+        self.assertEqual(slots[0].display_interval, '2030-01-07 14:00 - 14:30 (Asia/Kolkata)')
 
     def test_t11_dst(self):
         self.location.timezone = 'America/New_York'

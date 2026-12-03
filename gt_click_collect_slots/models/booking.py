@@ -31,7 +31,7 @@ class Slot(models.Model):
     _description = 'Dated pickup capacity'
     _check_company_auto = True
     _order = 'start_datetime, id'
-    _rec_name = 'start_datetime'
+    _rec_name = 'display_interval'
 
     location_id = fields.Many2one('gt.pickup.location', required=True, ondelete='restrict', check_company=True, index=True)
     company_id = fields.Many2one(related='location_id.company_id', store=True)
@@ -39,6 +39,7 @@ class Slot(models.Model):
     start_datetime = fields.Datetime(required=True, index=True)
     end_datetime = fields.Datetime(required=True)
     local_date = fields.Date(required=True, index=True)
+    display_interval = fields.Char(compute='_compute_display_interval', store=True)
     capacity = fields.Integer(required=True)
     active = fields.Boolean(default=True)
     held_count = fields.Integer(compute='_compute_counts')
@@ -49,6 +50,18 @@ class Slot(models.Model):
     booking_ids = fields.One2many('gt.pickup.booking', 'slot_id')
     _identity = models.Constraint('UNIQUE(location_id, start_datetime, end_datetime)', 'Duplicate slot.')
     _positive = models.Constraint('CHECK(capacity > 0 AND end_datetime > start_datetime)', 'Slots need positive capacity and duration.')
+
+    @api.depends('start_datetime', 'end_datetime', 'location_id.timezone')
+    def _compute_display_interval(self):
+        for slot in self:
+            if not slot.start_datetime or not slot.end_datetime:
+                slot.display_interval = False
+                continue
+            tz = pytz.timezone(slot.location_id.timezone)
+            start = pytz.UTC.localize(slot.start_datetime).astimezone(tz)
+            end = pytz.UTC.localize(slot.end_datetime).astimezone(tz)
+            finish = end.strftime('%H:%M' if start.date() == end.date() else '%Y-%m-%d %H:%M')
+            slot.display_interval = f'{start:%Y-%m-%d %H:%M} - {finish} ({slot.location_id.timezone})'
 
     def _usage(self):
         if not self:
@@ -213,6 +226,7 @@ class Booking(models.Model):
     warehouse_id = fields.Many2one(related='location_id.warehouse_id')
     start_datetime = fields.Datetime(related='slot_id.start_datetime')
     end_datetime = fields.Datetime(related='slot_id.end_datetime')
+    local_pickup_time = fields.Char(related='slot_id.display_interval')
     state = fields.Selection([(s, s.replace('_', ' ').title()) for s in ('held', *COMMITTED, 'cancelled', 'expired')], required=True, readonly=True, index=True)
     hold_expiry = fields.Datetime(readonly=True, index=True)
     hold_started = fields.Datetime(readonly=True)
