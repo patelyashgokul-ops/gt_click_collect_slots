@@ -52,7 +52,7 @@ Private services require a pickup manager with native order read access, or a tr
 - `booking._reschedule(destination, reason=None)`, `_revalidate()`
 - `booking._flag_exception(reason)`, `_resolve_exception(reason)`
 
-Reservation mutations lock the sales order identity first, then the location, booking and affected slots. Slot locks are acquired in ID order. Sales-order and location row updates force stale PostgreSQL repeatable-read transactions to fail serialization; Odoo must retry the **whole transaction**. Configuration/generation uses the same location mutex and ordered slots. No business method commits or uses Python process locks. Standard pickup identity fields on an order are protected while a consuming reservation exists.
+Reservation mutations lock the sales order identity first, then the location, booking and affected slots. Slot locks are acquired in ID order. Sales-order and location row updates force stale PostgreSQL repeatable-read transactions to fail serialization; Odoo must retry the **whole transaction**. Configuration/generation uses the same location mutex and ordered slots. No business method commits or uses Python process locks. Draft website identity changes release temporary holds; committed pickup identity remains protected. Native same-carrier price refresh preserves and revalidates its hold.
 
 One explicit shared native sequence provides unique references across companies. PostgreSQL protects absolute slot identities and one active/committed reservation per order with a partial unique index. Audit details are bounded, strip markup/control characters and redact labelled credentials. OTPs and payment secrets are never created or logged by this phase.
 
@@ -62,14 +62,14 @@ Generation runs every 15 minutes on a fresh installation, rotating through five 
 
 ## Integration boundary for later phases
 
-Checkout UI/controllers, payment callbacks, preparation/assignment workflows, OTP, protected stock handover, notifications, portal and dashboard remain deliberately outside phase 1. The complete commercial product is not ready to publish.
+Preparation/assignment workflows, stock readiness, OTP-based handover, customer notifications, a complete portal dashboard and analytics remain outside Phase 2. The current outbound guard enforces scheduling consistency only. The complete commercial product is not ready to publish.
 
-Future controllers must derive the current order from authenticated session/token ownership before using a narrowly scoped system service. Never accept arbitrary customer/order/website/warehouse identifiers as authorization. Booking confirmation requires an eligible native sale-state in-store order; it never fabricates settlement.
+Controllers derive the current order from native session/token ownership before using a narrowly scoped system service. Never accept arbitrary customer/order/website/warehouse identifiers as authorization. Booking confirmation requires an eligible native sale-state in-store order; it never fabricates settlement.
 
-A successful asynchronous payment after expiry must remain successful in native Odoo. Attempt safe reacquisition in a savepoint; if unavailable, flag an operational exception and prevent fulfillment in the later stock integration. Never roll back a legitimate callback merely because capacity was lost. An expired exception can be resolved after an eligible replacement booking at the same location is confirmed, or through standard order cancellation. Automatic refunds and stock cancellation are excluded.
+A successful asynchronous payment after expiry remains successful in native Odoo. Capacity reacquisition uses a savepoint; if unavailable, an operational exception blocks final customer handover. An expired exception can be resolved after an eligible replacement booking at the same location is confirmed, or through standard order cancellation. Automatic refunds and payment cancellation are excluded; native sale cancellation retains its standard stock/invoice behavior.
 
 ## Verification
 
-Odoo-discovered tests and reusable native fixtures are in `tests/`. Development runners, logs, screenshots and reports are under `.test/`. Run tests only on disposable databases; the standalone concurrency runner rejects database names outside `gt_cc_phase01_*`. It uses independent PostgreSQL connections, a synchronization barrier and Odoo's actual transaction retry function. Browser verification uses an existing development Playwright installation; it is not a runtime addon dependency.
+Odoo-discovered tests and reusable native fixtures are in `tests/`. Development runners, logs, screenshots and reports are under `.test/`. Run tests only on disposable databases; the standalone concurrency runners accept `gt_cc_phase01_*` and `gt_cc_phase02_*` development databases. They use independent PostgreSQL connections, a synchronization barrier and Odoo's actual transaction retry function. Browser verification uses an existing development Playwright installation; it is not a runtime addon dependency.
 
 See `.test/phase_01_report.md`, `.test/phase_01_test_results.txt`, `.test/source_inspection.md` and `.test/requirements_traceability.md` for exact commands, evidence and future-phase statuses.
