@@ -1,6 +1,7 @@
 """Narrow native inventory hooks; no RPC/context capability can authorize collection."""
 from odoo import api, models
 from odoo.exceptions import AccessError, ValidationError
+from .collection import authorized
 
 
 class Order(models.Model):
@@ -14,7 +15,7 @@ class Order(models.Model):
 
     def _gt_before_stock_change(self, reason):
         for order in self.sorted('id'):
-            if not order._gt_managed_lifecycle():
+            if authorized(order, 'orders') or not order._gt_managed_lifecycle():
                 continue
             bookings = order._gt_bookings().filtered(lambda b: b.state in ('booked', 'preparing', 'ready'))
             # Native checkout temporarily recomputes shipping identity while
@@ -34,9 +35,9 @@ class Order(models.Model):
         for order in self:
             if order._gt_managed_lifecycle():
                 self.env['gt.pickup.booking'].sudo()._order_lock(order.sudo())
-                # Phase 4 must replace this fail-closed service with an atomic,
-                # private, authenticated full-order collection implementation.
-                raise ValidationError('Secure collection authorization is required. Customer handover is unavailable until Phase 4.')
+                if not authorized(order, 'orders'):
+                    raise ValidationError('Use secure collection with the customer collection code.')
+
 
     def _action_cancel(self):
         for order in self.sorted('id'):
@@ -95,8 +96,11 @@ class Move(models.Model):
         return reservations.move_id.sale_line_id.order_id
 
     def _gt_guard_final(self):
-        self.sudo().filtered(lambda m: m.location_dest_id.usage == 'customer'
-            and m.location_id.usage != 'customer')._gt_orders()._gt_handover_guard()
+        final = self.sudo().filtered(lambda m: m.location_dest_id.usage == 'customer'
+            and m.location_id.usage != 'customer')
+        final._gt_orders()._gt_handover_guard()
+        if final and any(o._gt_managed_lifecycle() for o in final._gt_orders()) and not authorized(final, 'moves'):
+            raise ValidationError('The exact final stock operations require secure collection authorization.')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -142,7 +146,10 @@ class MoveLine(models.Model):
     def _gt_guard_final(self):
         final = self.sudo().filtered(lambda ml: ml.location_dest_id.usage == 'customer'
             and ml.location_id.usage != 'customer')
-        (final.move_id._gt_orders() | final.picking_id.sale_id | final.picking_id.reference_ids.sale_ids)._gt_handover_guard()
+        orders = final.move_id._gt_orders() | final.picking_id.sale_id | final.picking_id.reference_ids.sale_ids
+        orders._gt_handover_guard()
+        if final and any(o._gt_managed_lifecycle() for o in orders) and not authorized(final.move_id, 'moves'):
+            raise ValidationError('The exact final move lines require secure collection authorization.')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -220,10 +227,11 @@ class Quant(models.Model):
     def _gt_ready_reservations(self):
         if not self:
             return self.env['stock.move.line']
-        return self.env['stock.move.line'].sudo().search([
+        reservations = self.env['stock.move.line'].sudo().search([
             ('product_id', 'in', self.product_id.ids), ('location_id', 'in', self.location_id.ids),
             ('state', 'in', ['assigned', 'partially_available']),
-            ('move_id.sale_line_id.order_id.gt_pickup_booking_ids.state', '=', 'ready')], limit=1)
+            ('move_id.sale_line_id.order_id.gt_pickup_booking_ids.state', '=', 'ready')])
+        return reservations.filtered(lambda ml: not authorized(ml.move_id, 'moves'))
 
     def write(self, vals):
         decreasing = self.filtered(lambda q: ('quantity' in vals and q.product_id.uom_id.compare(vals['quantity'], q.quantity) < 0)

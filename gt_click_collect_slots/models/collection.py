@@ -312,10 +312,10 @@ class CollectWizard(models.TransientModel):
     def _inverse_code(self):
         pass
 
-    def action_verify_collect(self):
+    def action_verify_collect(self, submitted_code=None):
         self.ensure_one()
         self.check_access('write')
-        code = self.code or ''
+        code = submitted_code or ''
         self.code = False
         error = self.booking_id._collect(code)
         self.write({'result_message': error or 'Collection completed.'})

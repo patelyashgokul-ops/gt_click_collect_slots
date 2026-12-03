@@ -1,5 +1,7 @@
 """Reusable native pickup fixtures for this and later development phases."""
 from datetime import datetime
+import os
+import secrets
 from unittest.mock import patch
 
 from odoo import fields
@@ -83,6 +85,9 @@ class PickupCase(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        key = patch.dict(os.environ, {'GT_PICKUP_OTP_SECRET': secrets.token_hex(32)})
+        key.start()
+        cls.addClassCleanup(key.stop)
         clock = at_time(datetime(2030, 1, 7, 8, 1))
         clock.start()
         cls.addClassCleanup(clock.stop)
