@@ -247,7 +247,7 @@ class Order(models.Model):
         self._gt_metadata({'gt_pickup_managed': True})
         if self.gt_pickup_exception:
             return
-        booking = self._gt_bookings().filtered(lambda b: b.state == 'booked')[:1]
+        booking = self._gt_bookings().filtered(lambda b: b.state in ('booked', 'preparing', 'ready', 'collected', 'no_show'))[:1]
         if booking:
             return
         original = self._gt_bookings()[:1]

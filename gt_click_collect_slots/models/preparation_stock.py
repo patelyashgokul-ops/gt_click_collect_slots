@@ -9,7 +9,8 @@ class Order(models.Model):
     def _gt_managed_lifecycle(self):
         self.ensure_one()
         # Explicit opt-in history only: never retrospectively enroll native pickup orders.
-        return self.gt_pickup_managed or bool(self._gt_bookings())
+        return self.gt_pickup_managed or bool(self._gt_bookings().filtered(
+            lambda b: b.state not in ('cancelled', 'expired') or b.exception))
 
     def _gt_before_stock_change(self, reason):
         for order in self.sorted('id'):

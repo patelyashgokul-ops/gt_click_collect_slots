@@ -219,6 +219,10 @@ class TestPreparation(PickupCase):
 
     def test_t126_t129_ready_idempotency(self):
         b = self.ready()
+        self.order._gt_commit()
+        self.order._gt_commit()
+        self.assertEqual(b.state, 'ready')
+        self.assertFalse(self.order.gt_pickup_exception)
         b.action_mark_ready()
         self.assertEqual(len(b.event_ids.filtered(lambda e: e.event_type == 'ready')), 1)
         self.assertEqual(self.line.move_ids.move_line_ids.quantity, 5)

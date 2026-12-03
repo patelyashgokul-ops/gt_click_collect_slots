@@ -105,6 +105,7 @@ class TestCheckout(PickupCase):
         self.order._set_delivery_method(carrier)
         self.assertEqual(booking.state, 'cancelled')
         self.assertFalse(self.order._gt_requires_slot())
+        self.order._gt_handover_guard()
 
     def test_t54_store_change(self):
         booking = self.reserve()
