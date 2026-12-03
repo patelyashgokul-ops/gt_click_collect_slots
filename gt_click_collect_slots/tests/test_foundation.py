@@ -61,7 +61,11 @@ class TestFoundation(PickupCase):
             self.assertEqual(slots, self.env['gt.pickup.slot'].search([('location_id', '=', self.location.id)]))
 
     def test_t39_collection_blocked(self):
-        self.assertNotIn('action_collect', dir(self.env['gt.pickup.booking']))
+        order, slots = self._order_and_slots()
+        booking = self.env['gt.pickup.booking']._hold(order, slots[0])
+        self.assertTrue(booking._collect('000000'))
+        with self.assertRaises(AccessError):
+            booking.write({'state': 'collected'})
 
     def test_t40_standard_sales_unaffected(self):
         partner = self.env['res.partner'].create({'name': 'Standard customer'})

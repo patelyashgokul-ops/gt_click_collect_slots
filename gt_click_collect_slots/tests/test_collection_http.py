@@ -24,8 +24,9 @@ class TestCollectionHttp(HttpCase):
         cls.order = cls.booking.sale_order_id
         cls.order.partner_id.email = 'portal-collection@example.invalid'
         cls.order.company_id.email = 'pickup-store@example.invalid'
-        cls.customer = new_test_user(cls.env, login='pickup_customer_a', groups='base.group_portal', partner_id=cls.order.partner_id.id)
-        cls.other = new_test_user(cls.env, login='pickup_customer_b', groups='base.group_portal')
+        cls.customer = new_test_user(cls.env['res.users'].with_context(no_reset_password=True).env, login='pickup_customer_a', groups='base.group_portal', partner_id=cls.order.partner_id.id)
+        cls.other = new_test_user(cls.env['res.users'].with_context(no_reset_password=True).env, login='pickup_customer_b', groups='base.group_portal')
+        cls.order.partner_id.email = 'portal-collection@example.invalid'
         cls.employee = cls.factory.user(login='pickup_collection_browser', sales=True)
         cls.employee.group_ids += cls.env.ref('stock.group_stock_user')
         cls.booking.location_id.operator_ids = cls.employee
@@ -111,3 +112,36 @@ class TestCollectionHttp(HttpCase):
             if (section.querySelector('input[type="password"]')) throw new Error('Portal must not expose collection entry');
             console.log('test successful');
         """, login=self.customer.login, timeout=120)
+
+    def test_checkout_to_secure_collection(self):
+        # A fresh draft cart follows the real zero-value native checkout route.
+        f = self.factory
+        order = f.order(self.booking.location_id, self.website)
+        order.partner_id.write({'street': '10 Test Street', 'city': 'Test City', 'zip': '94103',
+            'country_id': self.env.ref('base.us').id, 'email': 'checkout-pickup@example.invalid', 'phone': '+15555550100'})
+        product = self.line.product_id
+        from .preparation_common import receive
+        receive(self.env, self.booking.warehouse_id, product, 1)
+        line = self.env['sale.order.line'].create({'order_id': order.id, 'product_id': product.id,
+            'product_uom_qty': 1, 'price_unit': 0})
+        order.carrier_id.write({'is_published': True, 'website_id': self.website.id, 'fixed_price': 0})
+        order.carrier_id.product_id.list_price = 0
+        order._set_delivery_method(order.carrier_id)
+        order._update_cart_taxes_and_prices()
+        self.assertEqual(order.amount_total, 0)
+        self.authenticate(None, None, session_extra={'sale_order_id': order.id})
+        response = self.url_open('/shop/pickup/reserve', data={'slot': self.slots[1].id, 'csrf_token': self.csrf_token()})
+        self.assertEqual(response.status_code, 200)
+        self.authenticate(None, None, session_extra={'sale_order_id': order.id, 'sale_last_order_id': order.id})
+        self.assertEqual(self.url_open('/shop/payment/validate', timeout=60).status_code, 200)
+        self.env.invalidate_all()
+        b = order._gt_bookings().with_user(self.employee)
+        self.assertEqual(b.state, 'booked')
+        b.action_claim(); b.action_start_preparation(); b.action_complete_checks()
+        with patch('odoo.addons.gt_click_collect_slots.models.collection.secrets.randbelow', return_value=9281):
+            b.action_mark_ready()
+        self.assertTrue(b._current_credential())
+        self.assertFalse(b._collect('009281'))
+        self.assertEqual(line.move_ids.state, 'done')
+        self.assertEqual(b.state, 'collected')
+        self.assertEqual(len(b.event_ids.filtered(lambda e: e.event_type == 'collected')), 1)

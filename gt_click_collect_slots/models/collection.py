@@ -266,7 +266,7 @@ class Booking(models.Model):
                 try:
                     # Native stock/sale permissions are deliberately retained.
                     for picking in pickings.sorted('id'):
-                        result = picking.with_context({}).button_validate()
+                        result = picking.with_context({}).with_company(self.company_id).button_validate()
                         if isinstance(result, dict) or picking.state != 'done':
                             raise UserError('Additional native inventory input is required.')
                     if any(m.state != 'done' or m.uom_id.compare(m.quantity, m.product_uom_qty) != 0 for m in moves):

@@ -1,11 +1,11 @@
 /** @odoo-module **/
-import { Component, useState, xml } from "@odoo/owl";
+import { Component, proxy, useProps, xml } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
 
 class CollectionInput extends Component {
-    static props = { ...standardFieldProps };
+    props = useProps(standardFieldProps);
     static template = xml`<div class="gt-collection-input">
         <label class="form-label" for="gt-collection-code">Customer collection code</label>
         <input id="gt-collection-code" class="form-control mb-3" type="password"
@@ -18,7 +18,7 @@ class CollectionInput extends Component {
     </div>`;
     setup() {
         this.orm = useService("orm");
-        this.state = useState({ code: "", busy: false, message: "" });
+        this.state = proxy({ code: "", busy: false, message: "" });
     }
     async collect() {
         if (this.state.busy || !/^[0-9]{6}$/.test(this.state.code)) {

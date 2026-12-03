@@ -55,7 +55,7 @@
           <dt class="col-sm-4">Address</dt><dd class="col-sm-8" t-out="booking.warehouse_id.partner_id.contact_address"/>
           <dt class="col-sm-4">Store local time</dt><dd class="col-sm-8" t-out="booking.local_pickup_time"/>
           <dt class="col-sm-4">Status</dt><dd class="col-sm-8" t-out="booking._customer_pickup_status()"/>
-        <dt t-if="booking.state == 'collected'" class="col-sm-4">Collected at</dt><dd t-if="booking.state == 'collected'" class="col-sm-8" t-field="booking.collected_datetime"/>
+          <dt t-if="booking.state == 'collected'" class="col-sm-4">Collected at</dt><dd t-if="booking.state == 'collected'" class="col-sm-8"><span t-field="booking.collected_datetime"/></dd>
           <dt class="col-sm-4">Store timezone</dt><dd class="col-sm-8" t-out="booking.location_id.timezone"/>
         </dl>
         <p t-if="order.website_id.gt_show_instructions" t-out="booking.location_id.instructions"/>
