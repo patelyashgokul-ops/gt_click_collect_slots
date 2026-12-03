@@ -241,6 +241,17 @@ class Dashboard(models.AbstractModel):
                     trends[key]['actual'] += count
         upcoming_domain = confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])]
         upcoming = bookings.with_context(pickup_preparation_queue=True).search(upcoming_domain, order='queue_time, name', limit=12)
+        can_read_stock = self.env['stock.move'].has_access('read') and self.env['stock.quant'].has_access('read')
+        summaries = []
+        for b in upcoming:
+            can_read_order = b.sale_order_id.has_access('read')
+            summaries.append({'id': b.id, 'name': b.name,
+                'order': b.sale_order_id.name if can_read_order else '',
+                'customer': b.partner_id.name if can_read_order else '',
+                'time': b.local_pickup_time, 'location': b.location_id.name, 'state': b.state,
+                'employee': b.assigned_user_id.name or '', 'issue': bool(b.exception or b.preparation_issue or b.timing_issue),
+                'stock': b.stock_readiness if can_read_stock and can_read_order else self.env._('Requires inventory access'),
+                'remaining': b.time_remaining})
         workload = []
         people = employees if manager else employees.filtered(lambda u: u.id == self.env.uid)
         active = dict((u.id, n) for u, n in bookings._read_group(confirmed+[('state', 'in', ['booked', 'preparing', 'ready'])], ['assigned_user_id'], ['__count']) if u)
@@ -280,8 +291,4 @@ class Dashboard(models.AbstractModel):
             'history': historical if manager else {k: v for k, v in historical.items() if k.startswith('no_show')},
             'security': security,
             'workload': workload,
-            'upcoming': [{'id': b.id, 'name': b.name, 'order': b.sale_order_id.name, 'customer': b.partner_id.name,
-                'time': b.local_pickup_time, 'location': b.location_id.name, 'state': b.state,
-                'employee': b.assigned_user_id.name or '', 'issue': bool(b.exception or b.preparation_issue or b.timing_issue),
-                'stock': b.stock_readiness,
-                'remaining': b.time_remaining} for b in upcoming]}
+            'upcoming': summaries}

@@ -277,6 +277,14 @@ class TestReporting(PickupCase):
         for field in ('digest', 'salt', 'body_html', 'access_token', 'mail_id'):
             self.assertNotIn('"'+field+'"', payload)
         self.assertEqual(b.preparation_sample, 1)
+        saved = (credential.issued_at, credential.expires_at)
+        self.env.cr.execute("SELECT timezone('UTC', statement_timestamp())")
+        database_now = self.env.cr.fetchone()[0]
+        credential._update({'issued_at': database_now-timedelta(days=1), 'expires_at': database_now-timedelta(seconds=1)})
+        self.assertEqual(self.service.get_dashboard({'location_id': b.location_id.id})['security'], {'expired': 1})
+        credential._update({'state': 'locked'})
+        self.assertEqual(self.service.get_dashboard({'location_id': b.location_id.id})['security'], {'locked': 1})
+        credential._update({'state': 'active', 'issued_at': saved[0], 'expires_at': saved[1]})
         self.assertFalse(b._collect('005821'))
         result = self.service.get_dashboard({'location_id': b.location_id.id})
         self.assertEqual(result['kpis']['collected'], 1)
@@ -350,6 +358,14 @@ class TestReporting(PickupCase):
         self.assertIsNone(data['preparation']['rate'])
         self.assertIsNone(data['collection']['rate'])
 
+    def test_dashboard_without_native_inventory_grants(self):
+        user = self.factory.user(login='report_operations_only')
+        self.location.operator_ids += user
+        self.booking()
+        result = self.service.with_user(user).get_dashboard({'location_id': self.location.id})
+        self.assertEqual(result['kpis']['total'], 1)
+        self.assertEqual(result['upcoming'][0]['stock'], 'Requires inventory access')
+
     def test_t340_rescheduling_dimensions(self):
         b = self.booking()
         old = b.slot_id
@@ -359,3 +375,34 @@ class TestReporting(PickupCase):
         event = self.env['gt.pickup.event'].search([('booking_id', '=', b.id), ('event_type', '=', 'rescheduled')], limit=1)
         self.assertEqual(event.previous_slot_id, old)
         self.assertEqual(event.new_slot_id, b.slot_id)
+
+    def test_t340_native_reschedule_changes_only_current_cohort(self):
+        b, _line, slots = preparation_fixture(self.env)
+        b.location_id.manager_id = self.manager
+        old = b.slot_id
+        destination = slots.filtered(lambda s: s.local_date > old.local_date)[0]
+        b.with_user(self.manager)._reschedule(destination, reason='Customer requested tomorrow')
+        filters = {'location_id': b.location_id.id, 'period': 'custom',
+            'date_from': str(old.local_date), 'date_to': str(old.local_date)}
+        self.assertEqual(self.service.get_dashboard(filters)['kpis']['total'], 0)
+        filters.update(date_from=str(destination.local_date), date_to=str(destination.local_date))
+        self.assertEqual(self.service.get_dashboard(filters)['kpis']['total'], 1)
+        event = self.env['gt.pickup.event'].search([('booking_id', '=', b.id), ('event_type', '=', 'rescheduled')], limit=1)
+        self.assertEqual(event.previous_slot_id, old)
+
+    def test_t328_allowed_company_switching(self):
+        self.booking()
+        company = self.factory.company('Allowed report company')
+        location = self.factory.location(self.factory.warehouse(company, code='RPS'), manager_id=self.manager.id)
+        self.factory.schedule(location)
+        order = self.factory.order(location)
+        slot = self.env['gt.pickup.slot'].with_company(company)._generate(location)[0]
+        self.env['gt.pickup.booking'].with_company(company)._hold(order, slot)._op_write({
+            'state': 'booked', 'booked_datetime': fields.Datetime.now()})
+        self.manager.company_ids += company
+        both = self.service.with_context(allowed_company_ids=[self.env.company.id, company.id])
+        self.assertEqual(both.get_dashboard({})['kpis']['total'], 2)
+        self.assertEqual(both.get_dashboard({'company_id': company.id})['kpis']['total'], 1)
+        foreign = self.service.with_context(allowed_company_ids=company.ids)
+        self.assertEqual(foreign.get_dashboard({})['kpis']['total'], 1)
+        self.assertEqual([r['id'] for r in foreign.get_dashboard({})['locations']], location.ids)
