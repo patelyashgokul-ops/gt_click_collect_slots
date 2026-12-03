@@ -311,6 +311,26 @@ class TestCollection(PickupCase):
         self.assertFalse(self.events('collected'))
         self.assertFalse(self.b._collect(self.code))
 
+    def test_t220_unexpected_native_failure(self):
+        c = self.ready()
+        cls = type(self.env['stock.picking'])
+        with patch.object(cls, 'button_validate', side_effect=RuntimeError('Private native diagnostic payload')):
+            error = self.b._collect(self.code)
+        self.assertTrue(error)
+        self.assertNotIn('Private native diagnostic payload', error)
+        self.assertEqual(c.state, 'active')
+        self.assertNotEqual(self.line.move_ids.state, 'done')
+        self.assertFalse(self.events('collected'))
+
+    def test_t252_native_retry_propagates(self):
+        from psycopg2.errors import SerializationFailure
+        c = self.ready()
+        with patch.object(type(self.env['stock.picking']), 'button_validate', side_effect=SerializationFailure()):
+            with self.assertRaises(SerializationFailure):
+                self.b._collect(self.code)
+        self.assertEqual(c.state, 'active')
+        self.assertNotEqual(self.line.move_ids.state, 'done')
+
     def test_t226_booking_notification(self):
         event = self.events('booking')
         self.assertEqual(len(event), 1)

@@ -8,7 +8,8 @@ import re
 import secrets
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
+from odoo.sql_db import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 from .utils import safe_reason
 
 # This value is Python-only, scoped to the current call and exact database cursor.
@@ -297,7 +298,11 @@ class Booking(models.Model):
                 self._event('collected', 'ready', 'collected', reason=f'Native operations {pickings.ids}')
                 self.env['gt.pickup.notification']._obsolete(self, credential)
                 self.env['gt.pickup.notification']._queue(self, 'collected', 'collection:completed')
-        except (UserError, ValidationError, AccessError):
+        except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
+            raise
+        except ConcurrencyError:
+            raise
+        except Exception:
             self.invalidate_recordset()
             credential.invalidate_recordset()
             self._event('native_handover_failed', 'ready', 'ready', reason='Native validation failed or requires additional input; no handover committed')
