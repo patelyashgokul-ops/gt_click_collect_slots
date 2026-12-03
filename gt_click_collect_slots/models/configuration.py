@@ -6,6 +6,12 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 
+class Warehouse(models.Model):
+    _inherit = 'stock.warehouse'
+
+    pickup_policy_ids = fields.One2many('gt.pickup.location', 'warehouse_id', string='Pickup scheduling policies', groups='gt_click_collect_slots.group_manager')
+
+
 class Location(models.Model):
     _name = 'gt.pickup.location'
     _description = 'Warehouse pickup scheduling policy'
