@@ -89,6 +89,9 @@ export class PickupSelector extends Interaction {
         const group = this.el.querySelector('.gt-slots');
         group.replaceChildren();
         const date = this.el.querySelector('.gt-date').value;
+        const timeFormat = new Intl.DateTimeFormat(document.documentElement.lang || undefined,
+            {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'});
+        const localTime = clock => timeFormat.format(new Date(`2000-01-01T${clock}:00Z`));
         for (const slot of this.slots.filter(slot => slot.date === date)) {
             const button = document.createElement('button');
             button.type = 'button';
@@ -96,7 +99,7 @@ export class PickupSelector extends Interaction {
             const selected = slot.reference === this.selected;
             button.className = selected ? 'btn btn-primary' : 'btn btn-outline-primary';
             button.setAttribute('aria-pressed', String(selected));
-            button.textContent = `${slot.start} – ${slot.end}`;
+            button.textContent = `${localTime(slot.start)} – ${localTime(slot.end)}`;
             if (slot.remaining !== undefined) {
                 const capacity = document.createElement('small');
                 capacity.className = 'd-block';
