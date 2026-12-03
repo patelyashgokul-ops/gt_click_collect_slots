@@ -108,7 +108,19 @@ class TestCollectionHttp(HttpCase):
             (await wait('button[name="action_collect"]')).click();
             const input = await wait('#gt-collection-code');
             if (input.type !== 'password' || input.inputMode !== 'numeric') throw new Error('Collection input privacy attributes missing');
-            input.value = '004281'; input.dispatchEvent(new Event('input', {bubbles:true}));
+            input.value = '999998'; input.dispatchEvent(new Event('input', {bubbles:true}));
+            const wrongButton = await wait('.gt-collection-input button');
+            for (let i=0; i<100 && wrongButton.disabled; i++) await new Promise(resolve => setTimeout(resolve,100));
+            wrongButton.click();
+            for (let i=0; i<400; i++) {
+                const message = document.querySelector('.gt-collection-input [role="status"]');
+                if (message && message.textContent.includes('not accepted')) break;
+                if (i === 399) throw new Error('Wrong collection code was not rejected');
+                await new Promise(resolve => setTimeout(resolve,100));
+            }
+            if ((await wait('#gt-collection-code')).value) throw new Error('Rejected input not cleared');
+            const correctInput = await wait('#gt-collection-code');
+            correctInput.value = '004281'; correctInput.dispatchEvent(new Event('input', {bubbles:true}));
             const button = await wait('.gt-collection-input button');
             for (let i=0; i<100 && button.disabled; i++) await new Promise(resolve => setTimeout(resolve,100));
             button.click();

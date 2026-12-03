@@ -315,7 +315,11 @@ class TestCollection(PickupCase):
         self.assertNotEqual(self.line.move_ids.state, 'done')
         self.assertEqual(self.line.qty_delivered, 0)
         self.assertFalse(self.events('collected'))
+        dashboard = self.env['gt.pickup.dashboard'].with_user(self.employee)
+        filters = {'location_id': self.b.location_id.id}
+        self.assertEqual(dashboard.get_dashboard(filters)['kpis']['collected'], 0)
         self.assertFalse(self.b._collect(self.code))
+        self.assertEqual(dashboard.get_dashboard(filters)['kpis']['collected'], 1)
 
     def test_t220_unexpected_native_failure(self):
         c = self.ready()
