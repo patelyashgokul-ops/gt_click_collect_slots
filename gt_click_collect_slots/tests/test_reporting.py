@@ -272,6 +272,8 @@ class TestReporting(PickupCase):
         with patch('odoo.addons.gt_click_collect_slots.models.collection.secrets.randbelow', return_value=5821):
             b.action_mark_ready()
         credential = b._current_credential()
+        with self.assertRaises(AccessError):
+            credential.with_user(self.manager).export_data(['digest'])
         payload = json.dumps(self.service.get_dashboard({'location_id': b.location_id.id}))
         self.assertNotIn(credential.digest, payload)
         for field in ('digest', 'salt', 'body_html', 'access_token', 'mail_id'):
@@ -324,8 +326,7 @@ class TestReporting(PickupCase):
         exported = b.with_user(self.manager).export_data(['name', 'pickup_date', 'preparation_sample'])
         self.assertEqual(exported['datas'][0][0], b.name)
         self.assertNotIn('digest', b.with_user(self.manager).fields_get())
-        with self.assertRaises(AccessError):
-            self.env['gt.pickup.otp'].with_user(self.manager).export_data(['digest'])
+        self.assertFalse(self.env['gt.pickup.otp'].with_user(self.manager).has_access('read'))
         report = self.env['gt.pickup.slot.report'].with_user(self.employee).search([('slot_id', '=', b.slot_id.id)])
         self.assertEqual(report.committed_count, 1)
         self.assertEqual(report.export_data(['committed_count'])['datas'][0][0], 1)
@@ -393,13 +394,13 @@ class TestReporting(PickupCase):
     def test_t328_allowed_company_switching(self):
         self.booking()
         company = self.factory.company('Allowed report company')
+        self.manager.company_ids += company
         location = self.factory.location(self.factory.warehouse(company, code='RPS'), manager_id=self.manager.id)
         self.factory.schedule(location)
         order = self.factory.order(location)
         slot = self.env['gt.pickup.slot'].with_company(company)._generate(location)[0]
         self.env['gt.pickup.booking'].with_company(company)._hold(order, slot)._op_write({
             'state': 'booked', 'booked_datetime': fields.Datetime.now()})
-        self.manager.company_ids += company
         both = self.service.with_context(allowed_company_ids=[self.env.company.id, company.id])
         self.assertEqual(both.get_dashboard({})['kpis']['total'], 2)
         self.assertEqual(both.get_dashboard({'company_id': company.id})['kpis']['total'], 1)

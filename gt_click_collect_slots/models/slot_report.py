@@ -9,6 +9,10 @@ class SlotReport(models.Model):
     _auto = False
     _rec_name = 'slot_id'
     _order = 'start_datetime, id'
+    _depends = {
+        'gt.pickup.slot': ['location_id', 'company_id', 'local_date', 'start_datetime', 'end_datetime', 'capacity', 'active'],
+        'gt.pickup.booking': ['slot_id', 'state', 'hold_expiry'],
+    }
 
     slot_id = fields.Many2one('gt.pickup.slot', readonly=True)
     location_id = fields.Many2one('gt.pickup.location', readonly=True)
@@ -56,6 +60,10 @@ class SecurityReport(models.Model):
     _name = 'gt.pickup.security.report'
     _description = 'Sanitized current collection credential status'
     _auto = False
+    _depends = {
+        'gt.pickup.booking': ['company_id', 'location_id', 'assigned_user_id', 'pickup_date', 'credential_version'],
+        'gt.pickup.otp': ['booking_id', 'version', 'state', 'expires_at'],
+    }
 
     booking_id = fields.Many2one('gt.pickup.booking', readonly=True)
     company_id = fields.Many2one('res.company', readonly=True)
