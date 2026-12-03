@@ -233,6 +233,7 @@ class Booking(models.Model):
         self.env.cr.execute("CREATE UNIQUE INDEX IF NOT EXISTS gt_pickup_booking_order_unique ON gt_pickup_booking(sale_order_id) WHERE state NOT IN ('cancelled','expired')")
         self.env.cr.execute("CREATE INDEX IF NOT EXISTS gt_pickup_live_hold_expiry ON gt_pickup_booking(hold_expiry,id) WHERE state='held'")
 
+    @api.depends('state', 'slot_id.end_datetime', 'location_id.grace_minutes')
     def _overdue(self):
         for booking in self:
             booking.overdue = booking.state in ('booked', 'preparing', 'ready') and fields.Datetime.now() > booking.end_datetime+timedelta(minutes=booking.location_id.grace_minutes)
