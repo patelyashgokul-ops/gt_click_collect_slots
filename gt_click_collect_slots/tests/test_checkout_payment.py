@@ -6,7 +6,8 @@ from datetime import timedelta
 from odoo import fields
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
-from .common import PickupCase, at_time
+from .common import PickupCase, at_time, isolated_payment_provider
+from odoo.addons.payment.tests.common import PaymentCommon
 
 
 @tagged('post_install', '-at_install')
@@ -21,8 +22,7 @@ class TestCheckoutPayment(PickupCase):
         self.slots = self.env['gt.pickup.slot']._generate(self.location)
         self.slot = self.slots[4]
         self.booking = self.order._gt_select(self.slot.id)
-        self.provider = self.env['payment.provider'].create({'name': 'Isolated pickup provider', 'code': 'none', 'is_live': False, 'company_id': self.order.company_id.id})
-        self.method = self.env['payment.method'].create({'name': 'Isolated pickup method', 'code': 'gt_test', 'provider_id': self.provider.id, 'active': True})
+        self.provider, self.method = isolated_payment_provider(self.env)
 
     def transaction(self, **values):
         return self.env['payment.transaction'].create(dict({
@@ -122,6 +122,7 @@ class TestCheckoutPayment(PickupCase):
         self.assertEqual(self.booking.state, 'held')
 
     def test_authorized_native_amount_requirement(self):
+        PaymentCommon._patch_provider_feature_support(self, support_manual_capture='partial')
         tx = self.transaction(amount=1)
         tx.with_context(payment_safe_write=True)._set_authorized()
         tx._post_process_with_lock()

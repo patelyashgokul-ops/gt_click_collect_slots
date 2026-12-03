@@ -11,6 +11,16 @@ def at_time(value):
     return patch('odoo.fields.Datetime.now', return_value=value)
 
 
+def isolated_payment_provider(env):
+    """Dummy provider with a real native bank journal, never a remote gateway."""
+    provider = env['payment.provider'].create({'name': 'Isolated pickup provider', 'code': 'none', 'is_live': False})
+    journal = env['account.journal'].create({'name': 'Isolated pickup bank', 'code': f'G{provider.id:04X}', 'type': 'bank', 'company_id': env.company.id})
+    journal.inbound_payment_method_line_ids[:1].payment_provider_id = provider
+    provider.invalidate_recordset(['journal_id'])
+    method = env['payment.method'].create({'name': 'Isolated pickup method', 'code': 'gt_test', 'provider_id': provider.id, 'active': True})
+    return provider, method
+
+
 class PickupFixtures:
     def __init__(self, env):
         self.env = env
