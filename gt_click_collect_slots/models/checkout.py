@@ -167,7 +167,7 @@ class Order(models.Model):
                     or self.gt_pickup_exception or fields.Datetime.now() >= booking.start_datetime-timedelta(minutes=location.cutoff_minutes)):
                 raise ValidationError(self.env._('This booking cannot be rescheduled online.'))
         # Pre-generated slots only; public requests never trigger calendar generation.
-        slots = self.env['gt.pickup.slot'].sudo().with_company(self.company_id)._available(self.sudo(), location)[:200]
+        slots = self.env['gt.pickup.slot'].sudo().with_company(self.company_id)._available(self.sudo(), location, result_limit=200)
         tz = pytz.timezone(location.timezone)
         result = []
         for slot in slots:

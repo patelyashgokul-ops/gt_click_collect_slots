@@ -201,20 +201,24 @@ class Slot(models.Model):
             scoped._mark_generated()
 
     @api.model
-    def _available(self, order, location):
+    def _available(self, order, location, limit=2000, result_limit=2000):
         self.env['gt.pickup.booking']._authorize(location)
         order.check_access('read')
         now = fields.Datetime.now()
-        candidates = self.search([('location_id', '=', location.id), ('start_datetime', '>=', now+timedelta(minutes=location.preparation_minutes))], limit=2000)
+        candidates = self.search([('location_id', '=', location.id), ('start_datetime', '>=', now+timedelta(minutes=location.preparation_minutes))], limit=min(max(limit, 1), 2000))
         candidates._counts()
         result = self.browse()
         for slot in candidates:
+            if not slot.available_capacity:
+                continue
             try:
                 self.env['gt.pickup.booking']._validate(order, slot)
             except ValidationError:
                 continue
             if slot.available_capacity:
                 result |= slot
+                if len(result) >= min(max(result_limit, 1), 2000):
+                    break
         return result
 
 
